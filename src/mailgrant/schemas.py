@@ -84,5 +84,11 @@ class SendResponse(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class SeenBody(BaseModel):
+    # Module level on purpose: with `from __future__ import annotations` in server.py,
+    # a class defined inside create_app() is an unresolvable forward ref and the route 500s.
+    seen: bool = True
+
+
 class GenericOK(BaseModel):
     ok: bool = True

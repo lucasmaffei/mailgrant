@@ -92,3 +92,16 @@ def test_send_validation_rejects_empty_to(tmp_path: Path) -> None:
     # pydantic rejects empty `to` via EmailStr typing? It allows empty list —
     # but the SMTP layer would raise. Validate that *invalid* email is 422.
     assert r.status_code in (422, 502)
+
+
+def test_mark_seen_route_accepts_body(tmp_path: Path, monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(
+        "mailgrant.server.imap_mark_seen",
+        lambda imap, uid, folder=None, seen=True: calls.append((uid, seen)),
+    )
+    c = _client(tmp_path)
+    assert c.post("/mailboxes/alpha/messages/13/seen", json={"seen": True}).json() == {"ok": True}
+    assert c.post("/mailboxes/alpha/messages/14/seen").status_code == 200
+    assert c.post("/mailboxes/alpha/messages/15/seen", json={"seen": False}).status_code == 200
+    assert calls == [("13", True), ("14", True), ("15", False)]

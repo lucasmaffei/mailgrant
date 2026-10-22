@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **The README is a guide to installing, configuring and running mailgrant**, in four steps and a day-to-day table, in all five languages. The reference moved to `docs/`: configuration (`configuration.md`), MCP tools and REST API (`api.md`), security (`security.md`), and examples, features and FAQ (`overview.md`). The prompt that lets an agent set itself up is now in `connect-agents.md`.
+- Fix: `POST /mailboxes/{name}/messages/{uid}/seen` answered 500 on every call (its body model was defined inside `create_app()`, an unresolvable forward ref under `from __future__ import annotations`). The MCP `mark_seen` tool was not affected.
 - Fix: `docker-compose.yml` now passes the variables in `.env` to the container. Before, a config that referred to `${CONTACT_PASSWORD}` stopped at start with "references unset environment variable" unless you added the variable to the compose file yourself.
 
 ## v0.12.1

@@ -29,7 +29,6 @@ import logging
 from typing import Any, AsyncIterator
 
 from fastapi import Body, FastAPI, HTTPException, Path, Query, Request
-from pydantic import BaseModel
 from starlette.routing import Mount
 from starlette.types import ASGIApp, Receive, Scope, Send
 
@@ -53,6 +52,7 @@ from .schemas import (
     HealthResponse,
     MailboxList,
     MailboxSummary,
+    SeenBody,
     SendRequest,
 )
 from .smtp_client import SmtpError
@@ -436,16 +436,13 @@ def create_app(config: Config | None = None) -> FastAPI:
         )
         return result
 
-    class _SeenBody(BaseModel):
-        seen: bool = True
-
     @app.post("/mailboxes/{name}/messages/{uid}/seen", response_model=GenericOK)
     def set_seen(
         request: Request,
         name: str = Path(...),
         uid: str = Path(...),
         folder: str | None = Query(None),
-        body: _SeenBody = Body(default_factory=_SeenBody),
+        body: SeenBody = Body(default_factory=SeenBody),
     ) -> GenericOK:
         mb = _guard(request, name, "mark", "mark_seen", uid=uid, seen=body.seen)
         _need(mb, "imap")
