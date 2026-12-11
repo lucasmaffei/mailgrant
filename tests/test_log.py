@@ -244,9 +244,13 @@ def test_the_log_needs_the_session(env: SimpleNamespace) -> None:
 
 
 def test_m25_the_export_leaves_free_text_out(env: SimpleNamespace) -> None:
-    """A server's error text and a refusal's detail stay off the exported file."""
+    """A server's error text and a refusal's detail stay off the log screen and
+    the exported file."""
     add(env, 7, "hermes", "send", "error", mailbox="alpha", error="EXAMPLE-SMTP-ERROR-TEXT")
     add(env, 8, "hermes", "send", "rejected", mailbox="alpha", detail="EXAMPLE-DETAIL-TEXT")
+    shown = json.dumps(log(env))
+    assert "hermes" in shown
+    assert "EXAMPLE-SMTP-ERROR-TEXT" not in shown and "EXAMPLE-DETAIL-TEXT" not in shown
     for fmt in ("csv", "json"):
         r = env.client.get("/app/api/log/export", params={"format": fmt})
         assert r.status_code == 200
