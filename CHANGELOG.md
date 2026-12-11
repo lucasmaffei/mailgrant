@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A page per agent.** The Agents tab lists every agent with its last call (REST or MCP, counted even for calls that leave no audit line), its scopes and mailboxes, and an *idle* flag after 14 days without a call. Each agent's page draws its calls per day over 30 days in your own calendar, lists recent refusals, and (with `manage`) switches approval, issues a new token or **revokes** it.
+- **Revoke a token** without deleting the agent: the token stops at once, the agent is paused with its history, and only a new token brings it back (`enabled: false` in the exported config).
+- **Send with approval.** An agent with `send_approval: true` no longer sends straight away: `send` answers `202` with a `pending_id`, you get a push, and you approve the email as it is or refuse it with a note in the new **Aprovações** screen. The agent follows it with `GET /sends/{id}?wait=` or the MCP tool `send_status` (listed only for such agents). The waiting email is stored encrypted and erased once decided; approving re-checks the agent's grant; without the web app such an agent's mail is refused (`503`), never sent unapproved. Waits up to `web.approval_hours` (24 by default). Agents without the switch work exactly as before.
+- **Full log** at `#/log`: the 180-day audit history filtered by agent or you, mailbox, action, result and period, a link from each entry to its email (a send to its copy in Sent), subjects read live from the mailbox and stored nowhere, and CSV/JSON export of metadata only (itself logged).
+- The web app's script is split into ES modules under `static/js/`, with no build step and no change in behavior. Translations now live next to it: `LANGS` is in `static/js/i18n.js`.
+- Fix: the push for an agent's send named the mailbox from a list made at start, so with `manage` a mailbox added later came out blank ("From  to …").
+
 - **The README is a guide to installing, configuring and running mailgrant**, in four steps and a day-to-day table, in all five languages. The reference moved to `docs/`: configuration (`configuration.md`), MCP tools and REST API (`api.md`), security (`security.md`), and examples, features and FAQ (`overview.md`). The prompt that lets an agent set itself up is now in `connect-agents.md`.
 - Fix: `POST /mailboxes/{name}/messages/{uid}/seen` answered 500 on every call (its body model was defined inside `create_app()`, an unresolvable forward ref under `from __future__ import annotations`). The MCP `mark_seen` tool was not affected.
 - Fix: `docker-compose.yml` now passes the variables in `.env` to the container. Before, a config that referred to `${CONTACT_PASSWORD}` stopped at start with "references unset environment variable" unless you added the variable to the compose file yourself.

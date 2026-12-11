@@ -27,7 +27,9 @@ nenhum banco, nenhuma dependência extra carregada.
 | Conversa | Todas as mensagens da conversa, inclusive o que você enviou (vindo de Enviados), da mais antiga para a mais nova; as antigas ficam recolhidas numa linha. E-mail em HTML do jeito que foi desenhado (limpo, num iframe isolado, ajustado à tela, imagens externas só se você pedir), texto como texto, anexos para baixar, os agentes que mexeram nela. |
 | Escrever | Responder, responder a todos, encaminhar (com os anexos), Cc e Cco, anexar arquivos do celular, uma assinatura por caixa. Respostas entram na mesma conversa e ficam em Enviados. |
 | Rascunhos | O que você escreve é salvo na pasta Rascunhos da própria caixa alguns segundos depois que você para de digitar, então aparece também em outros apps de e-mail. Fechar o editor guarda o rascunho; abrir e fechar sem escrever não deixa nada. |
-| Agentes | A auditoria como linha do tempo: leituras, envios, idas para a lixeira e cada recusa, com filtro por envios ou por barrados. |
+| Agentes | Cada agente com a última chamada (REST ou MCP), escopos e caixas, e o selo **parado** depois de 14 dias sem chamada; embaixo, a linha do tempo de hoje. Cada agente tem a sua página: chamadas por dia nos últimos 30 dias, recusas recentes, **enviar com a sua aprovação**, gerar novo token ou **Revogar token**. |
+| Log | A auditoria inteira (180 dias): filtro por agente ou você, caixa, ação, resultado e período; cada entrada abre o e-mail (um envio abre a cópia em Enviados), com o assunto lido da caixa na hora; exportação do que está filtrado em CSV ou JSON. |
+| Aprovações | E-mails de agentes com aprovação ligada, esperando você: quem, para quem, assunto e corpo; **Aprovar e enviar** ou **Recusar** com uma nota que o agente lê. O push traz você até aqui; a aba Agentes mostra quantos esperam. |
 | Ajustes | Uma lista de seções, cada uma na sua página (lado a lado no computador): caixas e agentes (com `manage`), notificações, leitura (conversas, imagens externas), assinaturas, idioma, passkeys e aparelhos, sobre. |
 
 Organizar funciona em uma mensagem ou em várias: estrela, lida/não lida,
@@ -36,7 +38,7 @@ como lida ou não lida, para a esquerda para arquivar, e segure para selecionar
 várias; no computador, **Selecionar** acima da lista.
 
 No celular, o botão de menu no topo abre o mesmo menu lateral do computador:
-visões, caixas, Agentes e Ajustes. No computador vira três colunas: caixas,
+visões, caixas, Agentes, Log e Ajustes. No computador vira três colunas: caixas,
 lista e mensagem.
 
 ![O app web no computador](assets/desktop.png)
@@ -172,6 +174,14 @@ no banco. Sem ela, o mailgrant cria uma chave aleatória em
 - **O token novo aparece uma vez**, junto com a configuração do MCP pronta
   para colar (`url` e cabeçalho `Authorization`). O banco guarda só o hash.
   "Gerar novo token" derruba o anterior na hora.
+- **Revogar token** (na página do agente) derruba o token na hora e pausa o
+  agente, com o histórico; ele só volta com um token novo. "Remover" continua
+  apagando o agente de vez.
+- **Enviar com a sua aprovação** (na página do agente ou no formulário): os
+  e-mails dele esperam em **Aprovações** até você aprovar ou recusar, por até
+  `approval_hours` (24 por padrão). Ligar isso quebra um cliente que espera o
+  e-mail sair quando o `send` responde; o próprio botão avisa. O que o agente
+  recebe de volta está em [api.md](api.md#sends-that-wait-for-approval).
 - Uma caixa citada pelo nome nas permissões de um agente só sai depois de
   tirada de lá. Remover uma caixa do mailgrant nunca mexe nos e-mails do
   servidor.
@@ -186,7 +196,7 @@ linha). As tabelas do banco ficam como estão.
 
 ## Adicionar um idioma
 
-Os textos do app são escritos em inglês em `src/mailgrant/web/static/app.js`
+Os textos do app são escritos em inglês em `src/mailgrant/web/static/js/*.js`
 (`t("…")`, `tn(n, "{n} message", "{n} messages")`) e traduzidos em
 `src/mailgrant/web/static/i18n/<código>.json`. Para adicionar um:
 
@@ -195,7 +205,7 @@ Os textos do app são escritos em inglês em `src/mailgrant/web/static/app.js`
    `Intl.PluralRules` do idioma (`one`, `other`, …). Chaves com prefixo
    `contexto|` são dois textos que ficam iguais em inglês.
 2. Acrescente o código e o nome do idioma, escrito nele mesmo, em `LANGS` no
-   `app.js`, em `LANGUAGES` e `MESSAGES` no `src/mailgrant/web/i18n.py` (as
+   `js/i18n.js`, em `LANGUAGES` e `MESSAGES` no `src/mailgrant/web/i18n.py` (as
    notificações push), nos `ASSETS` do service worker em `static/sw.js` e em
    `pickLang()`, para quem usa o navegador nesse idioma recebê-lo sozinho.
 3. Rode `pytest tests/test_i18n.py`: ele falha com qualquer texto faltando,
@@ -209,13 +219,18 @@ Em `data_dir/mailgrant.db` (SQLite):
 - sessões (hash do cookie), convites (hash), desafios do WebAuthn (minutos);
 - inscrições de push e suas escolhas de notificação;
 - a chave que assina os pushes (VAPID), criada no primeiro uso;
-- o histórico da tela de Agentes: agente, ação, caixa, UID, destinatários,
-  resultado (nunca assunto nem corpo), mantido por 180 dias;
+- o histórico das telas de Agentes e Log: agente, ação, caixa, UID,
+  destinatários, resultado (nunca assunto nem corpo), mantido por 180 dias, e
+  quando cada agente chamou pela última vez;
+- os envios esperando aprovação, cifrados com a mesma chave das senhas
+  gerenciadas; aprovado, recusado ou vencido, o conteúdo é apagado e ficam só
+  quem, onde e quando (com a sua nota para o agente, se houver);
 - a posição do vigia em cada caixa;
 - com `manage: true`, as caixas (senhas cifradas) e os agentes (só o hash
   dos tokens).
 
-Os e-mails continuam nos seus servidores IMAP.
+Os e-mails continuam nos seus servidores IMAP. Os assuntos da tela de Log
+são lidos deles enquanto a página está aberta e nunca gravados.
 
 ## Segurança
 
@@ -274,3 +289,5 @@ casos.
 | Um aparelho parou de receber | O serviço de push descartou a inscrição (app removido, permissão revogada). Ligue de novo nesse aparelho. |
 | E-mail novo nunca notifica | A caixa está desligada em Ajustes, ou `poll_seconds` está alto; procure avisos `watcher:` no log. |
 | Tela de Agentes vazia | O histórico começa quando o app é ligado; o que veio antes está só no log. |
+| O `send` de um agente responde 202 e nada sai | O "enviar com a sua aprovação" dele está ligado: o e-mail espera em **Aprovações**. |
+| O `send` de um agente responde 503 | Ele precisa de aprovação, mas a fila não está rodando (app web desligado ou subindo). Nada foi enviado. |

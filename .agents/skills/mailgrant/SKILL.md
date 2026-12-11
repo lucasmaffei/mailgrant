@@ -26,7 +26,7 @@ other spellings to get around it.
 ## Start every session with `whoami`
 
 ```json
-{"agent": "support-bot", "scopes": ["read", "send"], "mailboxes": ["contato-lumahost"], "all_mailboxes": false}
+{"agent": "support-bot", "scopes": ["read", "send"], "mailboxes": ["contato-lumahost"], "all_mailboxes": false, "send_approval": false}
 ```
 
 Plan only what those scopes allow. If the user asks for something outside
@@ -62,6 +62,20 @@ Reply in the same thread: pass the original `message_id` as `in_reply_to`.
   everyone to see. A `copy_error` means it was sent but not filed — tell the user.
 - Never send without the user's go-ahead on the final text and recipients,
   unless they explicitly delegated that kind of message to you.
+
+## When your mail needs approval
+
+If `whoami` says `"send_approval": true`, `send` does **not** send. It returns
+`status: "pending_approval"` and a `pending_id` (REST answers HTTP 202), and a
+person approves or refuses the email in the mailgrant app. Then:
+
+- Tell the user the email is waiting for approval; don't say it was sent.
+- Check it with `send_status` (MCP) or `GET /sends/{pending_id}?wait=30`
+  (REST). `sent` carries the `message_id`; `rejected` carries the person's
+  `reason` — relay it and don't send the same message again; `expired` means
+  nobody decided in time; `failed` means the mail server refused it.
+- HTTP 503 on `send` means the approval queue is down: nothing was sent; try
+  later instead of looking for another way to send.
 
 ## Deleting
 

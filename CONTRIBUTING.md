@@ -43,7 +43,7 @@ English is the source; every other language is one JSON file in
    example `de.json`) and translate the values. Keep `{placeholders}` as they are.
    Plural entries are objects keyed by [plural category](https://cldr.unicode.org/index/cldr-spec/plural-rules)
    (`one`, `other`, …).
-2. Add the code and the language's own name to `LANGS` in `app.js`, to
+2. Add the code and the language's own name to `LANGS` in `static/js/i18n.js`, to
    `LANGUAGES` and `MESSAGES` in `src/mailgrant/web/i18n.py` (push
    notifications) and to the service worker's `ASSETS` in `static/sw.js`. The
    full checklist is in [docs/web-app.md](docs/web-app.md#adding-a-language).

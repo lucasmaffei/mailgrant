@@ -27,7 +27,9 @@ extra dependencies loaded.
 | Conversation | Every message of the thread, including what you sent (from Sent), oldest first; older ones fold to one line. HTML mail as it was designed (sanitized, in a sandboxed frame, scaled to fit the screen, remote images on request), plain text as text, attachments to download, the agents that touched it. |
 | Writing | Reply, reply all, forward (attachments included), Cc and Bcc, attach files from the phone, a signature per mailbox. Replies stay in the thread and are filed in Sent. |
 | Drafts | What you write is saved to the mailbox's own Drafts folder a few seconds after you stop typing, so it also shows up in other mail apps. Closing the editor keeps it; opening and closing without writing leaves nothing behind. |
-| Agents | The audit trail as a timeline: reads, sends, trash moves, and every refusal — filter by sends or by refusals. |
+| Agents | Every agent with its last call (REST or MCP), its scopes and mailboxes, and an **idle** flag after 14 days without a call; below, today's timeline. Each agent has its own page: calls per day over 30 days, recent refusals, **send with your approval**, a new token or **Revogar token**. |
+| Log | The whole audit history (180 days): filter by agent or you, mailbox, action, result and period; each entry opens its email (a send opens its copy in Sent), with the subject read from the mailbox on the spot; export what's filtered as CSV or JSON. |
+| Approvals | Emails from agents with approval on, waiting for you: who, to whom, subject and body; **Aprovar e enviar** or **Recusar** with a note the agent reads. A push brings you here; the Agents tab shows how many wait. |
 | Settings | A list of sections, each its own page (side by side on a computer): mailboxes and agents (with `manage`), notifications, reading (conversations, remote images), signatures, language, passkeys and devices, about. |
 
 Organizing works on one message or many: a star, read/unread, **archive** and
@@ -35,7 +37,7 @@ trash. On the phone, swipe a row right to toggle read, left to archive, and
 hold it to select several; on a computer, **Selecionar** above the list.
 
 On a phone, the menu button at the top opens the same side menu a computer
-shows: views, mailboxes, Agentes and Ajustes. On a computer it becomes three
+shows: views, mailboxes, Agentes, Log and Ajustes. On a computer it becomes three
 columns: mailboxes, list, message.
 
 ![The web app on a computer](assets/desktop.png)
@@ -170,6 +172,14 @@ which protects a copied database but not a copied `data_dir`.
 - **A new token is shown once**, with a ready-to-paste MCP configuration
   (`url` and `Authorization` header). The database keeps only its hash.
   "Gerar novo token" stops the old one immediately.
+- **Revogar token** (on the agent's page) stops the token at once and pauses
+  the agent, history kept; only a new token brings it back. "Remover" still
+  deletes the agent for good.
+- **Send with your approval** (on the agent's page or its form): its emails
+  wait in **Aprovações** until you approve or refuse them, up to
+  `approval_hours` (24 by default). Turning it on breaks a client that expects
+  the email to leave when `send` returns; the switch says so. See
+  [api.md](api.md#sends-that-wait-for-approval) for what the agent gets back.
 - A mailbox listed by name in an agent's permissions can't be removed until
   it is taken out there. Removing a mailbox from mailgrant never touches the
   mail on the server.
@@ -184,7 +194,7 @@ database tables stay untouched.
 
 ## Adding a language
 
-The app's text is written in English in `src/mailgrant/web/static/app.js`
+The app's text is written in English in `src/mailgrant/web/static/js/*.js`
 (`t("…")`, `tn(n, "{n} message", "{n} messages")`) and translated in
 `src/mailgrant/web/static/i18n/<code>.json`. To add one:
 
@@ -192,7 +202,7 @@ The app's text is written in English in `src/mailgrant/web/static/app.js`
    `{placeholders}`; plurals are objects keyed by the language's
    `Intl.PluralRules` categories (`one`, `other`, …). Keys with a `context|`
    prefix are two texts that look the same in English.
-2. Add the code and the language's own name to `LANGS` in `app.js`, to
+2. Add the code and the language's own name to `LANGS` in `js/i18n.js`, to
    `LANGUAGES` and `MESSAGES` in `src/mailgrant/web/i18n.py` (the push
    notifications), to the service worker's `ASSETS` in `static/sw.js`, and to
    `pickLang()` so browsers in that language get it automatically.
@@ -207,13 +217,18 @@ In `data_dir/mailgrant.db` (SQLite):
 - sessions (a hash of the cookie), invites (a hash), WebAuthn challenges (minutes);
 - push subscriptions and your notification choices;
 - the push signing key (VAPID), created on first use;
-- the audit history for the Agents screen: agent, action, mailbox, UID,
-  recipients, outcome — never subjects or bodies — kept 180 days;
+- the audit history for the Agents and Log screens: agent, action, mailbox,
+  UID, recipients, outcome — never subjects or bodies — kept 180 days, and
+  when each agent last called;
+- sends waiting for approval, encrypted with the same key as the managed
+  passwords; once approved, refused or expired, the content is erased and only
+  who, where and when stay (with your note to the agent, if you wrote one);
 - the watcher's position in each mailbox;
 - with `manage: true`, the mailboxes (passwords encrypted) and the agents
   (token hashes only).
 
-Mail itself stays on your IMAP servers.
+Mail itself stays on your IMAP servers. The subjects on the Log screen are
+read from them while the page is open and never written anywhere.
 
 ## Security model
 
@@ -273,3 +288,5 @@ Restart. `/app` disappears, nothing is polled, the database is left untouched
 | Notifications stop on one device | The push service dropped the subscription (app removed, permission revoked). Turn them on again on that device. |
 | New mail never notifies | The mailbox is switched off in Ajustes, or `poll_seconds` is long; check the logs for `watcher:` warnings. |
 | Agents screen is empty | Agent history starts when the web app is turned on; earlier activity is only in the logs. |
+| An agent's `send` answers 202 and nothing leaves | Its "send with your approval" is on: the email waits in **Aprovações**. |
+| An agent's `send` answers 503 | It needs approval but the approval queue isn't running (web app off or starting). Nothing was sent. |
