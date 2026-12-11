@@ -8,6 +8,7 @@ const ASSETS = [
   "/app/static/app.js",
   "/app/static/js/admin.js",
   "/app/static/js/agents.js",
+  "/app/static/js/approvals.js",
   "/app/static/js/auth.js",
   "/app/static/js/compose.js",
   "/app/static/js/core.js",

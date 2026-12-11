@@ -62,8 +62,13 @@ function mailFrame(th, m) {
   const images = imagesShown(th, m);
   const key = `${th.mailbox}/${msgKey(m)}${images ? "+img" : ""}`;
   const src = `${API}/messages/${enc(th.mailbox)}/${enc(m.uid)}/html?folder=${enc(m.folder)}${images && m.remote_images ? "&images=1" : ""}`;
+  return htmlFrame(src, key, t("Message from {who}", { who: m.from || m.from_address }));
+}
+
+// An HTML body in its own sandboxed document, sized to its content.
+function htmlFrame(src, key, title) {
   const frame = h("iframe", {
-    class: "mail-frame", src, title: t("Message from {who}", { who: m.from || m.from_address }),
+    class: "mail-frame", src, title,
     sandbox: "allow-same-origin allow-popups allow-popups-to-escape-sandbox", referrerpolicy: "no-referrer",
   });
   if (frameHeights.has(key)) frame.style.height = `${frameHeights.get(key)}px`;
@@ -204,4 +209,4 @@ function size(bytes) {
 // What an agent did to a message: the API sends a code, the words are ours.
 const markText = (x) => (x.what === "replied" ? t("{agent} replied", { agent: x.agent }) : t("{agent} read it", { agent: x.agent }));
 
-export { messagePane, size, markText };
+export { messagePane, size, markText, htmlFrame };

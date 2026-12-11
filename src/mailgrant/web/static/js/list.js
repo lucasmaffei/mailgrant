@@ -126,6 +126,8 @@ function sidebar(r, drawer = false) {
     h("nav", { class: "bottom", "aria-label": t("More") },
       h("a", { href: "#/agents", "aria-current": r.name === "agents" ? "page" : null }, h("span", {}, t("Agents"))),
       h("a", { href: "#/log", "aria-current": r.name === "log" ? "page" : null }, h("span", {}, t("Log"))),
+      (state.pendingApprovals > 0 || r.name === "approvals") && h("a", { href: "#/approvals", "aria-current": r.name === "approvals" ? "page" : null },
+        h("span", {}, t("Approvals")), state.pendingApprovals ? h("span", { class: "count accent" }, state.pendingApprovals) : null),
       h("a", { href: "#/settings", "aria-current": r.name === "settings" ? "page" : null }, h("span", {}, t("Settings"))),
     ),
   );

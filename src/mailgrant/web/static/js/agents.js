@@ -1,5 +1,6 @@
 import { loadAdmin, revealBox, sensitive } from "./admin.js";
 import { api, clock, dayLabel, enc, h, icon, scopeWord, state, toast, when } from "./core.js";
+import { refreshCounts } from "./data.js";
 import { lang, t, tn } from "./i18n.js";
 import { menuButton } from "./list.js";
 import { logHref } from "./log.js";
@@ -44,6 +45,7 @@ function describe(e) {
 // ── data ────────────────────────────────────────────────────────────────────
 
 async function loadAgents() {
+  refreshCounts();  // the waiting sends may have changed since the app opened
   const [act, agents] = await Promise.all([api(`/activity?kind=${state.actKind}`), api("/agents")]);
   state.activity = act.events;
   state.agents = agents;
@@ -117,6 +119,8 @@ function agentsPane() {
     h("header", { class: "hdr" },
       h("div", { class: "hdr-title" }, menuButton(), h("div", {}, h("h1", { class: "title" }, t("Agents")), h("div", { class: "sub" }, t("Who holds a token, and what each one did"))))),
     h("div", { class: "scroll padded", "data-key": "agents" },
+      state.pendingApprovals > 0 && h("a", { class: "callout accent", href: "#/approvals" },
+        tn(state.pendingApprovals, "{n} email waits for your approval", "{n} emails wait for your approval")),
       h("div", { class: "plain" },
         list === undefined ? h("div", { class: "empty" }, t("Loading…")) :
         !list.length ? h("div", { class: "item" }, h("span", { class: "detail" }, t("No agents yet."))) :
