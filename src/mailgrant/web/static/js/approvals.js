@@ -1,5 +1,5 @@
 import { API, api, enc, h, icon, linkify, state, toast, when } from "./core.js";
-import { refreshCounts } from "./data.js";
+import { can, refreshCounts } from "./data.js";
 import { t, tn } from "./i18n.js";
 import { render } from "./main.js";
 import { htmlFrame } from "./thread.js";
@@ -136,9 +136,13 @@ function approvalPage() {
           h("div", { class: "btn-row" },
             h("button", { type: "button", class: "btn quiet small", disabled: state.busy, onClick: () => { state.approvalRefusing = null; render(); } }, t("Cancel")),
             h("button", { type: "button", class: "btn quiet small danger", disabled: state.busy, onClick: () => decide(a, "reject") }, t("Refuse"))),
-        ] : h("div", { class: "btn-row" },
-          h("button", { type: "button", class: "btn quiet", disabled: state.busy, onClick: () => { state.approvalRefusing = a.id; render(); } }, t("Refuse")),
-          h("button", { type: "button", class: "btn", disabled: state.busy, onClick: () => decide(a, "approve") }, t("Approve and send"))))));
+        ] : [
+          // Approving sends it: without the send permission, only refusing is left.
+          !can("send") && h("p", { class: "note tight" }, t("You can't send email from mailgrant, so you can refuse this one but not approve it.")),
+          h("div", { class: "btn-row" },
+            h("button", { type: "button", class: can("send") ? "btn quiet" : "btn", disabled: state.busy, onClick: () => { state.approvalRefusing = a.id; render(); } }, t("Refuse")),
+            can("send") && h("button", { type: "button", class: "btn", disabled: state.busy, onClick: () => decide(a, "approve") }, t("Approve and send"))),
+        ])));
 }
 
 export { approvalPage, approvalsPane, loadApproval, loadApprovals };

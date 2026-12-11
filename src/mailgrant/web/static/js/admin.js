@@ -158,9 +158,13 @@ function deleteMailbox() {
 }
 
 function agentPayload(f) {
-  return { name: f.name.trim(), description: f.description.trim(),
-    mailboxes: f.all ? ["*"] : [...f.boxes], scopes: SCOPES.filter((s) => f.scopes.has(s)),
-    send_approval: f.approval && f.scopes.has("send") };
+  const body = { name: f.name.trim(), description: f.description.trim(),
+    mailboxes: f.all ? ["*"] : [...f.boxes], scopes: SCOPES.filter((s) => f.scopes.has(s)) };
+  // Sent only when this form changed it: a form opened before the switch on the
+  // agent's page was flipped must not quietly turn the approval back off.
+  const approval = f.approval && f.scopes.has("send");
+  if (f.isNew || approval !== !!f.existing?.send_approval) body.send_approval = approval;
+  return body;
 }
 
 function saveAgent() {

@@ -445,5 +445,6 @@
  "Expires in {n} hour": {
   "one": "Expira em {n} hora",
   "other": "Expira em {n} horas"
- }
+ },
+ "You can't send email from mailgrant, so you can refuse this one but not approve it.": "Você não pode enviar e-mail pelo mailgrant: dá para recusar este, mas não aprovar."
 }

@@ -429,5 +429,6 @@
  "{agent} wants to send an email": "{agent} 想发送一封邮件",
  "Expires in {n} hour": {
   "other": "{n} 小时后过期"
- }
+ },
+ "You can't send email from mailgrant, so you can refuse this one but not approve it.": "你无法通过 mailgrant 发送邮件，因此只能拒绝这封邮件，不能批准。"
 }
