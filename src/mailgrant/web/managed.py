@@ -13,22 +13,20 @@ never stored, only their SHA-256, so a new token is shown once and lost.
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import json
 import logging
-import os
 import secrets
 import threading
 import time
-from pathlib import Path
 from typing import Any, Callable
 
 import yaml
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import InvalidToken
 from pydantic import ValidationError
 
 from ..config import ALL_MAILBOXES, AgentConfig, Config, MailboxConfig
+from .crypto import fernet
 from .store import Store, iso, now
 
 log = logging.getLogger(__name__)
@@ -39,26 +37,6 @@ _PROTOCOLS = ("imap", "smtp")
 
 class ManageError(ValueError):
     """A change that would leave the config invalid, said in plain words."""
-
-
-def _fernet(data_dir: str) -> Fernet:
-    raw = os.environ.get("MAILGRANT_SECRET_KEY", "").strip()
-    if raw:
-        return Fernet(base64.urlsafe_b64encode(hashlib.sha256(raw.encode()).digest()))
-    path = Path(data_dir) / "secret.key"
-    if not path.exists():
-        try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "wb") as f:
-                f.write(Fernet.generate_key())
-            log.warning(
-                "manage: MAILGRANT_SECRET_KEY is not set; mailbox passwords are encrypted "
-                "with a key kept next to the database (%s)",
-                path,
-            )
-        except FileExistsError:
-            pass  # another worker created it first
-    return Fernet(path.read_bytes().strip())
 
 
 def _first_error(e: ValidationError) -> str:
@@ -78,7 +56,7 @@ class Managed:
         assert cfg.web is not None
         self.cfg = cfg
         self.store = store
-        self.fernet = _fernet(cfg.web.data_dir)
+        self.fernet = fernet(cfg.web.data_dir)
         # Everything except the two managed lists comes from the file.
         self.base = cfg.model_dump(exclude={"mailboxes", "agents"})
         self.version = -1
@@ -167,6 +145,8 @@ class Managed:
             "token_sha256": digest,
             "mailboxes": list(a.mailboxes),
             "scopes": list(a.scopes),
+            "send_approval": a.send_approval,
+            "enabled": a.enabled,
             "token_created_at": token_created_at,
         }
 
@@ -267,6 +247,12 @@ class Managed:
                 "description": str(data.get("description") or ""),
                 "mailboxes": data.get("mailboxes") or [],
                 "scopes": data.get("scopes") or [],
+                "send_approval": bool(
+                    data["send_approval"]
+                    if "send_approval" in data
+                    else (old.send_approval if old else False)
+                ),
+                "enabled": old.enabled if old else True,
             }
             if old is not None:
                 fields["token_sha256"] = (
@@ -297,8 +283,13 @@ class Managed:
             if old is None:
                 raise ManageError(f"unknown agent {name!r}")
             token = new_token()
+            # A new token also brings a revoked agent back.
             agent = old.model_copy(
-                update={"token": None, "token_sha256": hashlib.sha256(token.encode()).hexdigest()}
+                update={
+                    "token": None,
+                    "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+                    "enabled": True,
+                }
             )
             self._validate(
                 self.cfg.mailboxes, [agent if a.name == name else a for a in self.cfg.agents]
@@ -306,6 +297,32 @@ class Managed:
             self.store.managed_write(put={"agents": {name: self._agent_row(agent, iso(now()))}})
             self.load(force=True)
             return token
+
+    def revoke_agent(self, name: str) -> AgentConfig:
+        """Stop the token now and pause the agent; its history stays.
+
+        The hash is replaced by one of a token nobody holds, so the old token
+        stays dead even after the agent gets a new one.
+        """
+        with self._lock:
+            self.load()
+            old = next((a for a in self.cfg.agents if a.name == name), None)
+            if old is None:
+                raise ManageError(f"unknown agent {name!r}")
+            agent = old.model_copy(
+                update={
+                    "token": None,
+                    "token_sha256": hashlib.sha256(new_token().encode()).hexdigest(),
+                    "enabled": False,
+                }
+            )
+            self._validate(
+                self.cfg.mailboxes, [agent if a.name == name else a for a in self.cfg.agents]
+            )
+            created = self.token_dates().get(name)
+            self.store.managed_write(put={"agents": {name: self._agent_row(agent, created)}})
+            self.load(force=True)
+            return agent
 
     def delete_agent(self, name: str) -> None:
         with self._lock:
@@ -330,6 +347,8 @@ class Managed:
                     or hashlib.sha256((a.token or "").encode()).hexdigest(),
                     "mailboxes": list(a.mailboxes),
                     "scopes": list(a.scopes),
+                    **({"send_approval": True} if a.send_approval else {}),
+                    **({"enabled": False} if not a.enabled else {}),
                 }
                 for a in self.cfg.agents
             ],

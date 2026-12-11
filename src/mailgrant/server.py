@@ -164,6 +164,7 @@ class _BearerASGI:
         # Starlette's Request.state reads scope["state"]; the MCP transport
         # gets the same Request, so both layers see who is calling.
         scope.setdefault("state", {})["principal"] = principal
+        audit.seen(principal.name, "mcp" if path.startswith(_MCP_PATH) else "rest")
         await self._app(scope, receive, send)
 
 
