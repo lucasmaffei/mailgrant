@@ -60,6 +60,8 @@ class Managed:
         # Everything except the two managed lists comes from the file.
         self.base = cfg.model_dump(exclude={"mailboxes", "agents"})
         self.version = -1
+        # name → stable id of each agent (see `uid`), as of the last load.
+        self.uids: dict[str, str] = {}
         self._checked = 0.0
         self._lock = threading.Lock()
         self.on_change: list[Callable[[], None]] = []
@@ -104,10 +106,12 @@ class Managed:
         if not force and version == self.version:
             return
         mailboxes = [self._open(r["data"]) for r in self.store.managed_rows("mailboxes")]
-        agents = [self._agent(r["data"]) for r in self.store.managed_rows("agents")]
+        rows = self.store.managed_rows("agents")
+        agents = [self._agent(r["data"]) for r in rows]
         fresh = self._validate(mailboxes, agents)
         self.cfg.mailboxes = fresh.mailboxes
         self.cfg.agents = fresh.agents
+        self.uids = {r["name"]: json.loads(r["data"]).get("uid") or "" for r in rows}
         self.version = version
         for hook in self.on_change:
             hook()
@@ -137,9 +141,11 @@ class Managed:
         return MailboxConfig.model_validate(data)
 
     @staticmethod
-    def _agent_row(a: AgentConfig, token_created_at: str | None = None) -> dict[str, Any]:
+    def _agent_row(
+        a: AgentConfig, token_created_at: str | None = None, uid: str | None = None
+    ) -> dict[str, Any]:
         digest = a.token_sha256 or hashlib.sha256((a.token or "").encode()).hexdigest()
-        return {
+        row: dict[str, Any] = {
             "name": a.name,
             "description": a.description,
             "token_sha256": digest,
@@ -148,13 +154,30 @@ class Managed:
             "send_approval": a.send_approval,
             "enabled": a.enabled,
             "token_created_at": token_created_at,
+            # Agents saved before ids existed keep "" (their sends were saved with it).
+            "uid": secrets.token_hex(8) if uid is None else uid,
         }
+        if a.send_approval:
+            # Versions before send approval ignore it and would send this
+            # agent's mail at once. They read `token_sha256`, so it gets the
+            # hash of a token nobody holds and the real one a key they don't
+            # know: going back, the agent is refused instead of unchecked.
+            row["approval_token_sha256"] = digest
+            row["token_sha256"] = hashlib.sha256(new_token().encode()).hexdigest()
+        return row
 
     @staticmethod
     def _agent(raw: str) -> AgentConfig:
         data = json.loads(raw)
         data.pop("token_created_at", None)
+        data.pop("uid", None)
+        if "approval_token_sha256" in data:
+            data["token_sha256"] = data.pop("approval_token_sha256")
         return AgentConfig.model_validate(data)
+
+    def uid(self, name: str) -> str:
+        """An agent's stable id: kept across edits and new tokens, new when it is made again."""
+        return self.uids.get(name, "")
 
     def token_dates(self) -> dict[str, str | None]:
         return {
@@ -272,7 +295,10 @@ class Managed:
                 agents.append(agent)
             self._validate(self.cfg.mailboxes, agents)
             created = iso(now()) if token else self.token_dates().get(agent.name)
-            self.store.managed_write(put={"agents": {agent.name: self._agent_row(agent, created)}})
+            uid = self.uid(agent.name) if old is not None else None
+            self.store.managed_write(
+                put={"agents": {agent.name: self._agent_row(agent, created, uid)}}
+            )
             self.load(force=True)
             return agent, token
 
@@ -294,7 +320,9 @@ class Managed:
             self._validate(
                 self.cfg.mailboxes, [agent if a.name == name else a for a in self.cfg.agents]
             )
-            self.store.managed_write(put={"agents": {name: self._agent_row(agent, iso(now()))}})
+            self.store.managed_write(
+                put={"agents": {name: self._agent_row(agent, iso(now()), self.uid(name))}}
+            )
             self.load(force=True)
             return token
 
@@ -320,7 +348,9 @@ class Managed:
                 self.cfg.mailboxes, [agent if a.name == name else a for a in self.cfg.agents]
             )
             created = self.token_dates().get(name)
-            self.store.managed_write(put={"agents": {name: self._agent_row(agent, created)}})
+            self.store.managed_write(
+                put={"agents": {name: self._agent_row(agent, created, self.uid(name))}}
+            )
             self.load(force=True)
             return agent
 

@@ -483,6 +483,8 @@ def create_app(config: Config | None = None) -> FastAPI:
             except approvals.ApprovalUnavailable as e:
                 audit.record(who, "send", "denied", mailbox=mb.name, reason="no_approval_queue")
                 raise HTTPException(status_code=503, detail=str(e)) from e
+            except approvals.InvalidSend as e:
+                raise HTTPException(status_code=422, detail=str(e)) from e
             except approvals.TooManyPending as e:
                 raise HTTPException(status_code=429, detail=str(e)) from e
             return JSONResponse(pending, status_code=202)  # type: ignore[return-value]
@@ -531,14 +533,16 @@ def create_app(config: Config | None = None) -> FastAPI:
         return who
 
     @app.get("/sends/{pending_id}")
-    def send_status(
+    async def send_status(
         request: Request,
         pending_id: str = Path(..., max_length=64),
         wait: int = Query(0, ge=0, le=30, description="Seconds to wait for a decision"),
     ) -> dict[str, Any]:
+        # Async: a wait sleeps on the event loop, not in one of the few threads
+        # every synchronous route shares.
         who = _sender(request)
         queue = approvals.current()
-        found = queue.status(who, pending_id, wait) if queue is not None else None
+        found = await queue.wait_status(who, pending_id, wait) if queue is not None else None
         if found is None:
             raise HTTPException(status_code=404, detail=f"unknown pending send: {pending_id!r}")
         return found

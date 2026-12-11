@@ -111,22 +111,42 @@ def test_each_filter(env: SimpleNamespace) -> None:
     assert actions(log(env, agent="atlas")) == ["atlas:search:ok", "atlas:delete_message:denied"]
     assert actions(log(env, who="person")) == ["lucas:approve_send:ok"]
     assert "lucas:approve_send:ok" in actions(log(env, who="all"))
-    assert actions(log(env, mailbox="beta")) == ["hermes:get_message:ok"]
+    assert actions(log(env, mailbox="alpha", agent="atlas")) == [
+        "atlas:search:ok",
+        "atlas:delete_message:denied",
+    ]
     assert actions(log(env, action="list")) == ["hermes:inbox:ok"]
     assert actions(log(env, action="send")) == ["hermes:send:pending", "hermes:send:ok"]
     assert actions(log(env, outcome="denied")) == ["atlas:delete_message:denied"]
     # Times come from the browser with its own offset.
     day = log(env, since="2026-11-20T09:00:00-03:00", until="2026-11-21T00:00:00Z")
-    assert len(day["entries"]) == 5 and "atlas:search:ok" not in actions(day)
+    assert len(day["entries"]) == 4 and "atlas:search:ok" not in actions(day)
     assert actions(log(env, since="2026-11-22T00:00:00+00:00")) == ["atlas:search:ok"]
     for bad in ({"since": "yesterday"}, {"action": "nope"}, {"outcome": "x"}, {"who": "x"}):
         assert env.client.get("/app/api/log", params=bad).status_code == 422
 
 
+def test_only_the_persons_mailboxes(env: SimpleNamespace) -> None:
+    """Review item 4: the person sees alpha only; beta's entries stay out of
+    the log, its filter and the export, and beta isn't offered as a filter."""
+    seed(env)
+    body = log(env, who="all")
+    assert all(e["mailbox_name"] in ("alpha", None) for e in body["entries"])
+    assert "lucas:approve_send:ok" in actions(body), "entries about no mailbox stay"
+    assert [m["name"] for m in body["mailboxes"]] == ["alpha"]
+    assert log(env, mailbox="beta")["entries"] == []
+    for fmt in ("csv", "json"):
+        r = env.client.get("/app/api/log/export", params={"format": fmt, "who": "all"})
+        assert r.status_code == 200 and "beta" not in r.text
+        if fmt == "json":
+            got = [e["id"] for e in json.loads(r.text)["entries"] if e["action"] != "log_export"]
+            assert got == [e["id"] for e in body["entries"]]
+
+
 def test_entries_say_where_the_message_is(env: SimpleNamespace) -> None:
     seed(env)
     read = next(e for e in log(env)["entries"] if e["action"] == "get_message")
-    assert read["mailbox"] == "beta@example.org" and read["mailbox_name"] == "beta"
+    assert read["mailbox"] == "alpha@example.org" and read["mailbox_name"] == "alpha"
     first = log(env, mailbox="alpha", action="read", agent="hermes")["entries"][0]
     assert (first["uid"], first["folder"], first["mailbox"]) == ("1", "INBOX", "alpha@example.org")
     pending = log(env, outcome="pending")["entries"][0]
@@ -146,7 +166,7 @@ def test_the_cursor_pages_without_gaps(env: SimpleNamespace) -> None:
         before = page["next_before"]
         if before is None:
             break
-    assert seen == [e["id"] for e in log(env)["entries"]] and len(seen) == 6
+    assert seen == [e["id"] for e in log(env)["entries"]] and len(seen) == 5
 
 
 def test_csv_export_has_metadata_only(env: SimpleNamespace) -> None:
@@ -221,3 +241,36 @@ def test_the_log_needs_the_session(env: SimpleNamespace) -> None:
     assert env.client.get("/app/api/log").status_code == 401
     assert env.client.get("/app/api/log/export").status_code == 401
     assert env.client.post("/app/api/log/subjects", json={"items": []}).status_code == 401
+
+
+def test_m25_the_export_leaves_free_text_out(env: SimpleNamespace) -> None:
+    """A server's error text and a refusal's detail stay off the exported file."""
+    add(env, 7, "hermes", "send", "error", mailbox="alpha", error="EXAMPLE-SMTP-ERROR-TEXT")
+    add(env, 8, "hermes", "send", "rejected", mailbox="alpha", detail="EXAMPLE-DETAIL-TEXT")
+    for fmt in ("csv", "json"):
+        r = env.client.get("/app/api/log/export", params={"format": fmt})
+        assert r.status_code == 200
+        assert "EXAMPLE-SMTP-ERROR-TEXT" not in r.text and "EXAMPLE-DETAIL-TEXT" not in r.text
+        assert "hermes" in r.text
+
+
+def test_subjects_survive_odd_ids_and_a_failing_server(
+    env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review (plausible): a non-ASCII Message-ID or an IMAP BAD gave a 500."""
+    items = [
+        {"key": "odd", "mailbox": "alpha", "message_id": "<ação@example.org>"},
+        {"key": "a", "mailbox": "alpha", "uid": "1", "folder": "INBOX"},
+    ]
+    r = env.client.post("/app/api/log/subjects", json={"items": items})
+    assert r.status_code == 200, r.text
+    assert set(r.json()["found"]) == {"a"}
+
+    import imaplib
+
+    def bad(*a: Any, **k: Any) -> None:
+        raise imaplib.IMAP4.error("BAD command unknown")
+
+    monkeypatch.setattr("mailgrant.imap_client._headers_of", bad, raising=False)
+    r = env.client.post("/app/api/log/subjects", json={"items": items})
+    assert r.status_code == 200 and r.json()["found"] == {}

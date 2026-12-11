@@ -18,7 +18,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterable, Iterator
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS credentials (
@@ -94,6 +94,8 @@ CREATE TABLE IF NOT EXISTS managed_agents (
 CREATE TABLE IF NOT EXISTS pending_sends (
     id TEXT PRIMARY KEY,
     agent TEXT NOT NULL,
+    -- The managed agent's stable id: a namesake made later is another agent.
+    agent_uid TEXT,
     via TEXT NOT NULL,
     mailbox TEXT NOT NULL,
     rcpts TEXT NOT NULL,
@@ -511,9 +513,16 @@ class Store:
         since: str | None = None,
         until: str | None = None,
         before_id: int | None = None,
+        visible: Iterable[str] | None = None,
     ) -> tuple[str, list[Any]]:
+        """`visible`: the mailboxes the reader may see (None: all). Entries about
+        another mailbox stay out; entries about none (settings, sign-ins) stay in."""
         where = ["1 = 1"]
         params: list[Any] = []
+        if visible is not None:
+            names = sorted(visible)
+            where.append(f"(mailbox IS NULL OR mailbox IN ({','.join('?' * len(names))}))")
+            params += names
         if who == "agents":
             where.append("via = 'agent'")
         elif who == "person":

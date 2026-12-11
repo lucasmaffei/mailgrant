@@ -1279,22 +1279,26 @@ def build_router(
                 },
             )
 
-        def decide(fn: Any, pid: str, *args: Any) -> dict[str, Any]:
+        def decide(fn: Any, pid: str, who: Principal, *args: Any) -> dict[str, Any]:
             try:
-                found = fn(*args)
+                found = fn(who, pid, *args)
             except Conflict as e:
                 raise HTTPException(409, f"already {e}") from e
+            except Forbidden as e:
+                # Approving sends: like Compose, it needs the send scope.
+                audit.record(who.name, "approve_send", "denied", pending_id=pid, reason="scope")
+                raise HTTPException(403, str(e)) from e
             if found is None:
                 raise HTTPException(404, "unknown pending send")
             return found
 
         @router.post("/approvals/{pid}/approve")
         def approve(pid: str, who: Principal = Depends(person)) -> dict[str, Any]:
-            return decide(approvals.approve, pid, who, pid)
+            return decide(approvals.approve, pid, who)
 
         @router.post("/approvals/{pid}/reject")
         def reject(pid: str, body: dict = Body({}), who: Principal = Depends(person)) -> dict:
-            return decide(approvals.reject, pid, who, pid, str(body.get("note") or ""))
+            return decide(approvals.reject, pid, who, str(body.get("note") or ""))
 
     if managed is not None:
         from .admin import build_admin_router

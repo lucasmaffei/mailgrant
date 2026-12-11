@@ -25,12 +25,20 @@ class TooManyPending(Exception):
     """The agent already has as many sends waiting as it may."""
 
 
+class InvalidSend(ValueError):
+    """The send would fail once approved (a bad address, a line break in a header)."""
+
+
 class Queue(Protocol):
     def submit(
         self, who: Principal, mb: MailboxConfig, request: dict[str, Any], via: str
     ) -> dict[str, Any]: ...
 
-    def status(self, who: Principal, pending_id: str, wait: float = 0) -> dict[str, Any] | None: ...
+    def status(self, who: Principal, pending_id: str) -> dict[str, Any] | None: ...
+
+    async def wait_status(
+        self, who: Principal, pending_id: str, wait: float = 0
+    ) -> dict[str, Any] | None: ...
 
     def mine(self, who: Principal, status: str | None) -> list[dict[str, Any]]: ...
 

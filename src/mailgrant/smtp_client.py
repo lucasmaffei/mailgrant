@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import imaplib
 import smtplib
 from email.message import EmailMessage
 from email.utils import formatdate, getaddresses, make_msgid
-from typing import Iterable
+from typing import Callable, Iterable
 
 from .config import ImapConfig, SmtpConfig
 from .imap_client import ImapError, append_message
@@ -117,12 +118,14 @@ def send(
     references: str | None = None,
     copy_to: tuple[ImapConfig, str] | None = None,
     attachments: Iterable[Attachment] | None = None,
+    on_sent: Callable[[str], object] | None = None,
 ) -> dict[str, object]:
     """Send one message. `in_reply_to` threads it under the original.
 
     `copy_to` is (imap, folder): after a successful send the message is
     appended there, so it shows up in Sent for everyone sharing the mailbox.
     A failed copy is reported, not raised — the mail has already gone out.
+    `on_sent(message_id)` runs as soon as the server took it, before the copy.
     """
     to_list = list(to)
     if not to_list:
@@ -165,6 +168,8 @@ def send(
                 s.send_message(msg, to_addrs=rcpts)
     except (smtplib.SMTPException, OSError) as e:
         raise SmtpError(f"send failed: {e}") from e
+    if on_sent is not None:
+        on_sent(str(msg.get("Message-ID", "")))
 
     result: dict[str, object] = {
         "from": str(msg["From"]),
@@ -181,6 +186,6 @@ def send(
                 msg["Bcc"] = ", ".join(bcc_list)
             append_message(imap, folder, msg.as_bytes())
             result["copy_saved_to"] = folder
-        except (ImapError, OSError) as e:
-            result["copy_error"] = str(e)
+        except (ImapError, OSError, imaplib.IMAP4.error) as e:
+            result["copy_error"] = str(e) or type(e).__name__
     return result
