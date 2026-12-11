@@ -57,7 +57,7 @@ web:                                  # optional, see [web-app.md](web-app.md)
 |---|---|---|
 | `mailboxes` | — | Names, addresses, or `"*"` (every mailbox, including ones added later) |
 | `scopes` | — | Any of `read`, `mark`, `delete`, `send` |
-| `send_approval` | `false` | Its sends wait for the person's approval in the web app (see [api.md](api.md#sends-that-wait-for-approval)). Needs the web app on |
+| `send_approval` | `false` | Its sends wait for the person's approval in the web app (see [api.md](api.md#sends-that-wait-for-approval)). Needs the web app on, and `web.user` must see every mailbox the agent has: whoever approves must be able to read what goes out. Before going back to v0.12.1 or older, remove such an agent from the file (see the changelog) |
 | `enabled` | `true` | `false` keeps the agent and its history but refuses its token. Written by **Revogar token** in the app; a new token turns it back on |
 
 ## Mailbox options

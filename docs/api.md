@@ -81,8 +81,8 @@ An agent configured with `send_approval: true` does not send at once. Its
 
 ```json
 {"pending_id": "ps_Vb3…", "status": "pending_approval", "mailbox": "contact",
- "to": ["client@example.com"], "created_at": "…", "expires_at": "…",
- "status_url": "/sends/ps_Vb3…"}
+ "to": ["client@example.com"], "cc": [], "bcc": [], "created_at": "…",
+ "expires_at": "…", "status_url": "/sends/ps_Vb3…"}
 ```
 
 The person gets a push notification and approves the email as it is, or
@@ -93,19 +93,23 @@ returns the same object with `status` one of:
 | `status` | Also carries | Meaning |
 |---|---|---|
 | `pending_approval` | | Still waiting (or being sent right now) |
-| `sent` | `message_id`, maybe `copy_error` | Approved and sent |
+| `sent` | `message_id`, maybe `copy_error` | Approved and sent. `copy_error` means the mail left but its copy in Sent failed: don't send it again |
 | `rejected` | `reason` | Refused; `reason` is the person's note, or `grant_changed` if the agent lost the right to send in the meantime |
 | `expired` | | Nobody decided within `web.approval_hours` (24 h by default) |
 | `failed` | `error` | Approved, but the mail server refused it |
 
 `?wait=30` holds the request until something changes, so an agent can poll
-calmly. Only the agent that asked can see its sends; another token gets `404`.
+calmly; an agent holds two such waits at a time, and a third answers at once.
+Only the agent that asked can see its sends; another token gets `404`, and so
+does an agent removed and made again under the same name.
 `whoami` says `"send_approval": true` for such an agent, and its MCP tool list
 gains `send_status` (other agents don't see it).
 
-Two more answers are specific to it: `503` when the approval queue is not
-running (the web app is off): the email is refused, never sent without
-approval · `429` when 50 of its sends are already waiting.
+More answers are specific to it: `422` when the email would fail anyway (an
+address that isn't one, a line break in a header), so it never waits for
+nothing · `503` when the approval queue is not running (the web app is off):
+the email is refused, never sent without approval · `429` when 50 of its
+sends are already waiting.
 
 A client that expects the email to have left when `send` returns breaks with
 this switch on; leave it off for those.
