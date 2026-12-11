@@ -115,13 +115,6 @@ async function threadMessage(box, uid, folder) {
 // List rows that hold any message of this conversation.
 const rowsOf = (th) => state.list.filter((r) => r.mailbox === th.mailbox && r.members.some((u) => th.members.includes(u)));
 
-async function loadActivity() {
-  const [act, agents] = await Promise.all([api(`/activity?kind=${state.actKind}`), state.agents ? null : api("/agents")]);
-  state.activity = act.events;
-  if (agents) state.agents = agents;
-  render();
-}
-
 async function loadSettings() {
   const [prefs, keys, agents] = await Promise.all([api("/prefs"), api("/passkeys"), api("/agents"),
     state.me.manage ? loadAdmin() : null]);
@@ -140,4 +133,4 @@ async function checkPush() {
   state.push.subscribed = !!sub && Notification.permission === "granted";
 }
 
-export { loadMe, can, refreshCounts, loadList, loadDrafts, clearThread, msgKey, rowKey, openThread, threadMessage, rowsOf, loadActivity, loadSettings };
+export { loadMe, can, refreshCounts, loadList, loadDrafts, clearThread, msgKey, rowKey, openThread, threadMessage, rowsOf, loadSettings };

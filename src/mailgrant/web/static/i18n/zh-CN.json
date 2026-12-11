@@ -147,7 +147,6 @@
  "Everything": "全部",
  "Sends": "发送",
  "Blocked": "被拦截",
- "What each one read, marked and sent": "每个智能体读取、标记和发送了什么",
  "No activity yet.": "还没有活动。",
  "Notifications": "通知",
  "On iPhone, notifications only arrive with mailgrant on the Home Screen.": "在 iPhone 上，只有把 mailgrant 添加到主屏幕才能收到通知。",
@@ -311,5 +310,49 @@
  },
  "{n} passkey": {
   "other": "{n} 个通行密钥"
+ },
+ "Blocked lately": "最近被拦截",
+ "Calls per day over {n} days: {read} reads, {sent} sends, {denied} blocked": "{n} 天内每天的调用：读取 {read} 次，发送 {sent} 次，拦截 {denied} 次",
+ "Change permissions": "更改权限",
+ "Its mail waits until you approve it here; it gets an id to check on.": "它的邮件会等你在这里批准；它会拿到一个 id 用来查询。",
+ "Last 30 days": "最近 30 天",
+ "Last call": "最近一次调用",
+ "Last used {when}": "最近使用：{when}",
+ "No agents yet.": "还没有智能体。",
+ "No call recorded from this agent. If nobody uses it any more, revoke its token.": "没有这个智能体的调用记录。如果已经没人使用，请吊销它的令牌。",
+ "No use recorded": "没有使用记录",
+ "Nothing blocked.": "没有被拦截的调用。",
+ "Off: its mail goes out at once. A client that expects the email to leave right away breaks if you turn this on.": "关闭：它的邮件会立即发出。如果客户端要求邮件立即发出，打开此项会让它出错。",
+ "Other": "其他",
+ "Reads": "读取",
+ "Recent activity": "最近活动",
+ "Revoke token": "吊销令牌",
+ "Revoked: its token no longer works. Create a new token to bring it back.": "已吊销：它的令牌已失效。生成新令牌即可恢复。",
+ "Send with your approval": "发送前需你批准",
+ "Sending": "发送",
+ "Stop {agent}'s token now? Tap again": "现在停用 {agent} 的令牌？再点一次",
+ "Who holds a token, and what each one did": "谁持有令牌，以及各自做了什么",
+ "all mailboxes, including ones added later": "所有邮箱，包括以后添加的",
+ "off": "关闭",
+ "on": "开启",
+ "revoked": "已吊销",
+ "{agent} sends at once again.": "{agent} 恢复为立即发送。",
+ "{agent}'s mail now waits for your approval.": "{agent} 的邮件现在需要你批准。",
+ "{agent}'s token no longer works.": "{agent} 的令牌已失效。",
+ "{day}: {read} read, {sent} sent, {other} other, {denied} blocked": "{day}：读取 {read}，发送 {sent}，其他 {other}，拦截 {denied}",
+ "idle for {n} day": {
+  "other": "已闲置 {n} 天"
+ },
+ "{n} waiting": {
+  "other": "{n} 封待批准"
+ },
+ "No call for {n} day. If nobody uses it any more, revoke its token.": {
+  "other": "已经 {n} 天没有调用。如果已经没人使用，请吊销它的令牌。"
+ },
+ "{n} email waits for your approval": {
+  "other": "{n} 封邮件等待你批准"
+ },
+ "Plus {n} inbox listing, not drawn.": {
+  "other": "另有 {n} 次收件箱列表调用，未画入图表。"
  }
 }

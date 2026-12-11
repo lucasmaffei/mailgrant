@@ -147,7 +147,6 @@
  "Everything": "Tudo",
  "Sends": "Envios",
  "Blocked": "Barrados",
- "What each one read, marked and sent": "O que cada um leu, marcou e enviou",
  "No activity yet.": "Nenhuma atividade ainda.",
  "Notifications": "Notificações",
  "On iPhone, notifications only arrive with mailgrant on the Home Screen.": "No iPhone, as notificações chegam só com o mailgrant na Tela de Início.",
@@ -321,5 +320,54 @@
  "{n} passkey": {
   "one": "{n} passkey",
   "other": "{n} passkeys"
+ },
+ "Blocked lately": "Barrados recentemente",
+ "Calls per day over {n} days: {read} reads, {sent} sends, {denied} blocked": "Chamadas por dia em {n} dias: {read} leituras, {sent} envios, {denied} barradas",
+ "Change permissions": "Mudar permissões",
+ "Its mail waits until you approve it here; it gets an id to check on.": "Os e-mails dele esperam você aprovar aqui; ele recebe um id para acompanhar.",
+ "Last 30 days": "Últimos 30 dias",
+ "Last call": "Última chamada",
+ "Last used {when}": "Usado por último {when}",
+ "No agents yet.": "Nenhum agente ainda.",
+ "No call recorded from this agent. If nobody uses it any more, revoke its token.": "Nenhuma chamada registrada deste agente. Se ninguém usa mais, revogue o token.",
+ "No use recorded": "Nenhum uso registrado",
+ "Nothing blocked.": "Nada barrado.",
+ "Off: its mail goes out at once. A client that expects the email to leave right away breaks if you turn this on.": "Desligado: os e-mails saem na hora. Um cliente que espera o e-mail sair na hora quebra se você ligar isto.",
+ "Other": "Outras",
+ "Reads": "Leituras",
+ "Recent activity": "Atividade recente",
+ "Revoke token": "Revogar token",
+ "Revoked: its token no longer works. Create a new token to bring it back.": "Revogado: o token dele não funciona mais. Gere um novo token para trazê-lo de volta.",
+ "Send with your approval": "Enviar com a sua aprovação",
+ "Sending": "Envio",
+ "Stop {agent}'s token now? Tap again": "Parar o token de {agent} agora? Toque de novo",
+ "Who holds a token, and what each one did": "Quem tem um token e o que cada um fez",
+ "all mailboxes, including ones added later": "todas as caixas, inclusive as adicionadas depois",
+ "off": "desligado",
+ "on": "ligado",
+ "revoked": "revogado",
+ "{agent} sends at once again.": "{agent} volta a enviar na hora.",
+ "{agent}'s mail now waits for your approval.": "Os e-mails de {agent} agora esperam a sua aprovação.",
+ "{agent}'s token no longer works.": "O token de {agent} não funciona mais.",
+ "{day}: {read} read, {sent} sent, {other} other, {denied} blocked": "{day}: {read} leituras, {sent} envios, {other} outras, {denied} barradas",
+ "idle for {n} day": {
+  "one": "parado há {n} dia",
+  "other": "parado há {n} dias"
+ },
+ "{n} waiting": {
+  "one": "{n} esperando",
+  "other": "{n} esperando"
+ },
+ "No call for {n} day. If nobody uses it any more, revoke its token.": {
+  "one": "Nenhuma chamada há {n} dia. Se ninguém usa mais, revogue o token.",
+  "other": "Nenhuma chamada há {n} dias. Se ninguém usa mais, revogue o token."
+ },
+ "{n} email waits for your approval": {
+  "one": "{n} e-mail espera a sua aprovação",
+  "other": "{n} e-mails esperam a sua aprovação"
+ },
+ "Plus {n} inbox listing, not drawn.": {
+  "one": "Mais {n} listagem da caixa de entrada, fora do gráfico.",
+  "other": "Mais {n} listagens da caixa de entrada, fora do gráfico."
  }
 }
