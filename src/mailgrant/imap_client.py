@@ -961,3 +961,59 @@ def fetch_attachments(
             )
         )
     return out
+
+
+def headers_of(
+    cfg: ImapConfig,
+    folder: str | None = None,
+    uids: list[str] | None = None,
+    message_ids: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Subject and Message-ID of some messages in one folder, by UID or by Message-ID.
+
+    Only those two headers are fetched, and nothing is marked read. A message
+    that is no longer there is simply missing from the answer.
+    """
+    folder = folder or cfg.default_folder
+    _reject_control_chars(folder, "folder")
+    wanted = list(dict.fromkeys(uids or []))
+    ids = list(dict.fromkeys(message_ids or []))[:100]
+    with _connect(cfg) as conn:
+        _select(conn, folder, readonly=True)
+        if ids:
+            keys: list[list[str]] = []
+            for mid in ids:
+                _reject_control_chars(mid, "message id")
+                keys.append(
+                    [
+                        "HEADER",
+                        "Message-ID",
+                        '"' + mid.replace("\\", "\\\\").replace('"', '\\"') + '"',
+                    ]
+                )
+            criteria = keys[-1]
+            for key in reversed(keys[:-1]):
+                criteria = ["OR", *key, *criteria]
+            wanted += [u.decode() for u in _uid_search(conn, criteria)]
+        if not wanted:
+            return []
+        typ, data = conn.uid(
+            "FETCH", _uid_set(wanted[:500]), "(BODY.PEEK[HEADER.FIELDS (SUBJECT MESSAGE-ID)])"
+        )
+        if typ != "OK":
+            raise ImapError("FETCH headers failed")
+    out = []
+    for item in data or []:
+        if not isinstance(item, tuple) or len(item) < 2:
+            continue
+        meta = item[0].decode("utf-8", "replace") if isinstance(item[0], bytes) else str(item[0])
+        msg = email.message_from_bytes(item[1] if isinstance(item[1], bytes) else item[1].encode())
+        out.append(
+            {
+                "uid": _extract(meta, "UID"),
+                "folder": folder,
+                "subject": _decode(msg.get("Subject")),
+                "message_id": _one_line(msg.get("Message-ID")),
+            }
+        )
+    return out

@@ -381,8 +381,15 @@ a.callout.accent { border-color: rgba(56, 207, 255, 0.3); color: var(--accent); 
 .lg-sent { background: var(--accent); }
 .lg-denied { background: var(--warn); }
 .facts .detail.mono { font-size: 12px; overflow-wrap: anywhere; }
+.ev-subject { display: block; color: var(--text-2); font-size: 14px; overflow-wrap: anywhere; }
+a.event:hover .ev-subject { color: var(--text); }
+.log-export { display: flex; align-items: center; gap: 4px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
+.log-export .detail { flex: 1; font-size: 13px; color: var(--faint); }
+.log-more { display: flex; justify-content: center; padding: 16px 20px 24px; }
+.field input[type="date"] { color-scheme: dark; }
 @media (min-width: 1000px) {
   .chart svg { height: 160px; }
+  .log-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
   body[data-view="page"] .scroll.padded > * { max-width: 760px; }
   body[data-view="page"] .scroll.padded > .callout { max-width: 720px; }
 }

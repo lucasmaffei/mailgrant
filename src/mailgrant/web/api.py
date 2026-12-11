@@ -1145,6 +1145,12 @@ def build_router(
         )
     )
 
+    from .log_api import build_log_router
+
+    router.include_router(
+        build_log_router(cfg, store, person, address, lambda mb: special(mb, "sent"))
+    )
+
     # ── notifications ─────────────────────────────────────────────────────
 
     def notify_prefs(who: Principal) -> dict[str, Any]:

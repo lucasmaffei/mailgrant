@@ -14,6 +14,7 @@ const ASSETS = [
   "/app/static/js/data.js",
   "/app/static/js/i18n.js",
   "/app/static/js/list.js",
+  "/app/static/js/log.js",
   "/app/static/js/main.js",
   "/app/static/js/push.js",
   "/app/static/js/settings.js",
