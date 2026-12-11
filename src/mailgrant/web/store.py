@@ -3,7 +3,9 @@
 Mail never lands here: messages stay on the IMAP servers. What this holds is
 the web app's own bookkeeping (passkeys, sessions, invites, push devices,
 notification choices), the new-mail watcher's cursors, and the audit history
-the activity screen reads. Running MCP only never creates this file.
+the activity screen reads. The one exception is outgoing mail an agent is
+waiting to have approved: it is kept encrypted, and only until it is decided
+or expires (approvals.py). Running MCP only never creates this file.
 """
 
 from __future__ import annotations
@@ -89,6 +91,31 @@ CREATE TABLE IF NOT EXISTS managed_agents (
     data TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pending_sends (
+    id TEXT PRIMARY KEY,
+    agent TEXT NOT NULL,
+    via TEXT NOT NULL,
+    mailbox TEXT NOT NULL,
+    rcpts TEXT NOT NULL,
+    in_reply_to TEXT,
+    payload BLOB,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    decided_at TEXT,
+    decided_by TEXT,
+    reason TEXT,
+    message_id TEXT,
+    error TEXT
+);
+CREATE TABLE IF NOT EXISTS agent_seen (
+    agent TEXT PRIMARY KEY,
+    ts TEXT NOT NULL,
+    via TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pending_status ON pending_sends (status, expires_at);
+CREATE INDEX IF NOT EXISTS pending_agent ON pending_sends (agent, created_at);
+CREATE INDEX IF NOT EXISTS audit_agent_ts ON audit (agent, ts);
 CREATE INDEX IF NOT EXISTS audit_ts ON audit (ts);
 CREATE INDEX IF NOT EXISTS audit_target ON audit (mailbox, uid);
 CREATE INDEX IF NOT EXISTS audit_reply ON audit (in_reply_to);
@@ -96,6 +123,20 @@ CREATE INDEX IF NOT EXISTS audit_reply ON audit (in_reply_to);
 
 CHALLENGE_TTL = timedelta(minutes=5)
 AUDIT_RETENTION = timedelta(days=180)
+
+# Actions as the log screen groups them. "all" leaves out listing a mailbox,
+# which agents that poll do every few minutes and would bury everything else.
+ACTION_GROUPS: dict[str, tuple[str, ...]] = {
+    "read": ("get_message", "search", "list_messages", "list_folders"),
+    "list": ("inbox",),
+    "mark": ("mark_seen", "flag", "archive"),
+    "delete": ("delete_message",),
+    "send": ("send",),
+    "manage": ("approve_send", "reject_send", "log_export"),
+}
+OUTCOMES = ("ok", "denied", "error", "pending", "rejected", "expired")
+# A send stays here once decided, without its content, like an audit line.
+PENDING_DONE = ("sent", "rejected", "expired", "failed")
 
 
 def now() -> datetime:
@@ -378,6 +419,11 @@ class Store:
             )
             if secrets.randbelow(200) == 0:  # trim now and then, not on every write
                 db.execute("DELETE FROM audit WHERE ts < ?", (iso(now() - AUDIT_RETENTION),))
+                db.execute(
+                    "DELETE FROM pending_sends WHERE created_at < ? AND status IN "
+                    "('sent', 'rejected', 'expired', 'failed')",
+                    (iso(now() - AUDIT_RETENTION),),
+                )
 
     def agent_activity(self, kind: str | None, limit: int) -> list[sqlite3.Row]:
         # Listing a mailbox says nothing a person needs to see; it would bury
@@ -452,3 +498,180 @@ class Store:
 
     def config_version(self) -> int:
         return int(self.get_pref("config_version", 0))
+
+    # ── the log screen and the agent pages ────────────────────────────────
+
+    @staticmethod
+    def _log_where(
+        agent: str | None = None,
+        who: str = "agents",
+        mailbox: str | None = None,
+        action: str | None = None,
+        outcome: str | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        before_id: int | None = None,
+    ) -> tuple[str, list[Any]]:
+        where = ["1 = 1"]
+        params: list[Any] = []
+        if who == "agents":
+            where.append("via = 'agent'")
+        elif who == "person":
+            where.append("via = 'person'")
+        if agent:
+            where.append("agent = ?")
+            params.append(agent)
+        if mailbox:
+            where.append("mailbox = ?")
+            params.append(mailbox)
+        if action and action in ACTION_GROUPS:
+            names = ACTION_GROUPS[action]
+            if action == "manage":
+                where.append(
+                    f"(action LIKE 'manage\\_%' ESCAPE '\\' OR action IN "
+                    f"({','.join('?' * len(names))}))"
+                )
+            else:
+                where.append(f"action IN ({','.join('?' * len(names))})")
+            params += list(names)
+        else:
+            where.append("action != 'inbox'")
+        if outcome and outcome in OUTCOMES:
+            where.append("outcome = ?")
+            params.append(outcome)
+        if since:
+            where.append("ts >= ?")
+            params.append(since)
+        if until:
+            where.append("ts < ?")
+            params.append(until)
+        if before_id:
+            where.append("id < ?")
+            params.append(before_id)
+        return " AND ".join(where), params
+
+    def audit_log(self, limit: int = 100, **filters: Any) -> list[sqlite3.Row]:
+        where, params = self._log_where(**filters)
+        with self._conn() as db:
+            return db.execute(
+                f"SELECT * FROM audit WHERE {where} ORDER BY id DESC LIMIT ?", (*params, limit)
+            ).fetchall()
+
+    def iter_audit_log(self, limit: int, **filters: Any) -> Iterator[sqlite3.Row]:
+        """The same rows as audit_log, newest first, read in pages for an export."""
+        before = filters.pop("before_id", None)
+        left = limit
+        while left > 0:
+            rows = self.audit_log(limit=min(left, 1000), before_id=before, **filters)
+            if not rows:
+                return
+            yield from rows
+            left -= len(rows)
+            before = rows[-1]["id"]
+
+    def agent_events(self, agent: str, since: datetime) -> list[sqlite3.Row]:
+        with self._conn() as db:
+            return db.execute(
+                "SELECT ts, action, outcome FROM audit WHERE agent = ? AND via = 'agent' "
+                "AND ts >= ? ORDER BY id",
+                (agent, iso(since)),
+            ).fetchall()
+
+    def agent_denials(self, agent: str, limit: int = 20) -> list[sqlite3.Row]:
+        with self._conn() as db:
+            return db.execute(
+                "SELECT * FROM audit WHERE agent = ? AND via = 'agent' AND outcome = 'denied' "
+                "ORDER BY id DESC LIMIT ?",
+                (agent, limit),
+            ).fetchall()
+
+    def set_seen(self, agent: str, via: str, ts: str) -> None:
+        with self._conn() as db:
+            db.execute(
+                "INSERT INTO agent_seen (agent, ts, via) VALUES (?, ?, ?) ON CONFLICT(agent) "
+                "DO UPDATE SET ts = excluded.ts, via = excluded.via WHERE excluded.ts > ts",
+                (agent, ts, via),
+            )
+
+    def last_seen(self) -> dict[str, tuple[str, str | None]]:
+        """agent -> (when it last called, "rest"/"mcp" when known).
+
+        Calls are only counted since this version; before that, the newest
+        line of the agent in the audit history stands in.
+        """
+        out: dict[str, tuple[str, str | None]] = {}
+        with self._conn() as db:
+            for r in db.execute(
+                "SELECT agent, MAX(ts) AS ts FROM audit WHERE via = 'agent' GROUP BY agent"
+            ):
+                out[r["agent"]] = (r["ts"], None)
+            for r in db.execute("SELECT agent, ts, via FROM agent_seen"):
+                if r["agent"] not in out or r["ts"] >= out[r["agent"]][0]:
+                    out[r["agent"]] = (r["ts"], r["via"])
+        return out
+
+    # ── mail waiting for approval ─────────────────────────────────────────
+
+    def add_pending(self, row: dict[str, Any]) -> None:
+        cols = list(row)
+        with self._conn() as db:
+            db.execute(
+                f"INSERT INTO pending_sends ({', '.join(cols)}) "
+                f"VALUES ({', '.join('?' * len(cols))})",
+                [row[c] for c in cols],
+            )
+
+    def pending(self, pid: str) -> sqlite3.Row | None:
+        with self._conn() as db:
+            return db.execute("SELECT * FROM pending_sends WHERE id = ?", (pid,)).fetchone()
+
+    def pending_rows(
+        self, status: str | None = None, agent: str | None = None, limit: int = 200
+    ) -> list[sqlite3.Row]:
+        where, params = ["1 = 1"], []
+        if status:
+            where.append("status = ?")
+            params.append(status)
+        if agent:
+            where.append("agent = ?")
+            params.append(agent)
+        with self._conn() as db:
+            return db.execute(
+                f"SELECT * FROM pending_sends WHERE {' AND '.join(where)} "
+                "ORDER BY created_at DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+
+    def pending_count(self, agent: str | None = None) -> int:
+        sql = "SELECT COUNT(*) AS n FROM pending_sends WHERE status = 'pending'"
+        with self._conn() as db:
+            if agent:
+                return int(db.execute(sql + " AND agent = ?", (agent,)).fetchone()["n"])
+            return int(db.execute(sql).fetchone()["n"])
+
+    def move_pending(self, pid: str, frm: tuple[str, ...], to: str, **fields: Any) -> bool:
+        """Change the state only if it is still one of `frm`; True for the one caller that did.
+
+        Two taps on Approve, or two devices, race here: exactly one wins. A
+        decided send loses its content.
+        """
+        sets = {"status": to, **fields}
+        if to in PENDING_DONE:
+            sets["payload"] = None
+        assign = ", ".join(f"{k} = ?" for k in sets)
+        marks = ",".join("?" * len(frm))
+        with self._conn() as db:
+            cur = db.execute(
+                f"UPDATE pending_sends SET {assign} WHERE id = ? AND status IN ({marks})",
+                (*sets.values(), pid, *frm),
+            )
+            return cur.rowcount == 1
+
+    def due_pending(self, stuck_after: timedelta) -> list[sqlite3.Row]:
+        """Open sends past their deadline, and sends stuck half-way (the process died)."""
+        with self._conn() as db:
+            return db.execute(
+                "SELECT * FROM pending_sends WHERE (status = 'pending' AND expires_at <= ?) "
+                "OR (status = 'sending' AND decided_at <= ?)",
+                (iso(now()), iso(now() - stuck_after)),
+            ).fetchall()

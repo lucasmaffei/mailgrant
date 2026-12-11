@@ -36,6 +36,8 @@ class Principal:
     mailboxes: frozenset[str] | None
     # "agent" for bearer tokens, "person" for the web app's signed-in user.
     kind: str = "agent"
+    # Its mail waits for the person's approval (agent.send_approval).
+    approval: bool = False
 
     def can_see(self, mb: MailboxConfig) -> bool:
         return self.mailboxes is None or mb.name in self.mailboxes
@@ -63,7 +65,16 @@ def _principal_for_agent(cfg: Config, index: int) -> Principal:
         name=agent.name,
         scopes=frozenset(agent.scopes),
         mailboxes=_resolve_refs(cfg, agent.mailboxes),
+        approval=agent.send_approval,
     )
+
+
+def agent_principal(cfg: Config, name: str) -> Principal | None:
+    """The principal an agent's token would get right now; None if gone or revoked."""
+    for i, agent in enumerate(cfg.agents):
+        if agent.name == name and agent.enabled:
+            return _principal_for_agent(cfg, i)
+    return None
 
 
 def web_principal(cfg: Config) -> Principal:
@@ -102,7 +113,8 @@ def authenticate(cfg: Config, presented: str | None) -> Principal | None:
             hit = hmac.compare_digest(agent.token.encode("utf-8"), presented.encode("utf-8"))
         else:
             hit = hmac.compare_digest(agent.token_sha256 or "", digest)
-        if hit and found is None:
+        # A revoked agent answers exactly like an unknown token.
+        if hit and found is None and agent.enabled:
             found = _principal_for_agent(cfg, i)
     return found
 

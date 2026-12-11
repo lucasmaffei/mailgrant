@@ -123,6 +123,7 @@ def mount(app: FastAPI, cfg: Config) -> tuple[Callable[[], None], Callable[[], N
 
     def start() -> None:
         audit.add_sink(agent_send_notifier(cfg, store, pusher))
+        audit.add_seen_listener(store.set_seen)
         if watcher.start():
             log.info(
                 "web: watching %d mailbox(es) every %ds", len(watcher.mailboxes()), watcher.interval

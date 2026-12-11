@@ -97,6 +97,12 @@ class AgentConfig(BaseModel):
     token_sha256: str | None = None
     mailboxes: list[str] = Field(..., min_length=1)
     scopes: list[Scope] = Field(..., min_length=1)
+    # Its mail waits for the person to approve it in the web app instead of
+    # going out at once; the agent gets an id to check on (docs/api.md).
+    send_approval: bool = False
+    # Off after "Revoke" in the web app: the token no longer works and the
+    # agent keeps its history until it gets a new token.
+    enabled: bool = True
 
     @field_validator("name")
     @classmethod
@@ -163,6 +169,8 @@ class WebConfig(BaseModel):
     # database (imported from this file the first time) and the `mailboxes`
     # and `agents` sections here are ignored.
     manage: bool = False
+    # How long a send waiting for approval stays open before it expires.
+    approval_hours: int = Field(24, ge=1, le=168)
     user: WebUserConfig = Field(default_factory=WebUserConfig)
 
     @model_validator(mode="after")
@@ -237,6 +245,12 @@ class Config(BaseModel):
             if a.name in names:
                 raise ValueError(f"duplicate agent name: {a.name!r}")
             names.add(a.name)
+            # Nobody could approve its mail: refuse to start rather than send it unchecked.
+            if a.send_approval and not self.web_enabled:
+                raise ValueError(
+                    f"agent {a.name!r}: send_approval needs the web app (a `web:` section), "
+                    "where its mail is approved"
+                )
             for ref in a.mailboxes:
                 # A typo here would silently grant nothing; fail loudly instead.
                 if ref != ALL_MAILBOXES and self.find(ref) is None:
