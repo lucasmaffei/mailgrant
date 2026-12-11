@@ -20,7 +20,6 @@ import contextlib
 import json
 from typing import Any, AsyncIterator, Callable
 
-import anyio
 import mcp.types as types
 from mcp.server import NotificationOptions, Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
@@ -573,10 +572,12 @@ def _register_smtp_tools(
         )
     )
 
-    def _send_status(args: dict[str, Any], who: Principal, _c: Config = cfg) -> dict[str, Any]:
+    async def _send_status(
+        args: dict[str, Any], who: Principal, _c: Config = cfg
+    ) -> dict[str, Any]:
         pid = str(args.get("pending_id") or "")
         queue = approvals.current()
-        found = queue.status(who, pid, float(args.get("wait") or 0)) if queue else None
+        found = await queue.wait_status(who, pid, float(args.get("wait") or 0)) if queue else None
         if found is None:
             raise ValueError(f"unknown pending send: {pid!r}")
         return found
@@ -634,8 +635,8 @@ def build_mcp_app(cfg: Config) -> Server:
                 )
                 raise Forbidden(f"agent {who.name!r} lacks the {TOOL_SCOPES[name]!r} scope")
             if name == "send_status":
-                # It may wait up to 30 s: not on the event loop.
-                result = await anyio.to_thread.run_sync(fn, arguments or {}, who)
+                # It may wait up to 30 s: awaited, so the wait holds no thread.
+                result = await fn(arguments or {}, who)
             else:
                 result = fn(arguments or {}, who)
         except (

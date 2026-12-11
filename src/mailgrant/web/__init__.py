@@ -90,6 +90,8 @@ def mount(app: FastAPI, cfg: Config) -> tuple[Callable[[], None], Callable[[], N
     pusher = Pusher(store, cfg.web.push_contact or cfg.web.origin)
     watcher = Watcher(cfg, store, pusher)
     queue = Approvals(cfg, store, pusher)
+    if managed is not None:
+        queue.agent_uid = managed.uid
     watcher.on_round.append(queue.expire_due)
 
     app.include_router(build_router(cfg, store, pusher, managed, queue))

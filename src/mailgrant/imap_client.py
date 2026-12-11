@@ -564,14 +564,23 @@ def delete_message(
 
 
 _APPENDUID_RE = re.compile(rb"APPENDUID \d+ (\d+)")
+# Seconds a copy to Sent (or a draft) may take before it counts as failed.
+APPEND_TIMEOUT = 60.0
 
 
-def append_message(cfg: ImapConfig, folder: str, raw: bytes, flags: str = r"(\Seen)") -> str | None:
+def append_message(
+    cfg: ImapConfig,
+    folder: str,
+    raw: bytes,
+    flags: str = r"(\Seen)",
+    timeout: float | None = None,
+) -> str | None:
     """Store a message (by default already read: a copy of an outgoing one).
 
-    Returns its UID when the server reports it (UIDPLUS), else None.
+    Returns its UID when the server reports it (UIDPLUS), else None. The
+    timeout keeps a stalled server from holding a send that already went out.
     """
-    with _connect(cfg) as conn:
+    with _connect(cfg, timeout=APPEND_TIMEOUT if timeout is None else timeout) as conn:
         # typeshed declares append() as returning str; it returns (typ, data).
         response: Any = conn.append(
             _quote(folder), flags, imaplib.Time2Internaldate(time.time()), raw
@@ -972,13 +981,24 @@ def headers_of(
     """Subject and Message-ID of some messages in one folder, by UID or by Message-ID.
 
     Only those two headers are fetched, and nothing is marked read. A message
-    that is no longer there is simply missing from the answer.
+    that is no longer there is simply missing from the answer. Any failure,
+    the server's included, is an ImapError.
     """
     folder = folder or cfg.default_folder
     _reject_control_chars(folder, "folder")
+    try:
+        return _headers_of(cfg, folder, uids, message_ids)
+    except (imaplib.IMAP4.error, UnicodeError, OSError) as e:
+        raise ImapError(f"headers: {e}") from e
+
+
+def _headers_of(
+    cfg: ImapConfig, folder: str, uids: list[str] | None, message_ids: list[str] | None
+) -> list[dict[str, Any]]:
     wanted = list(dict.fromkeys(uids or []))
-    ids = list(dict.fromkeys(message_ids or []))[:100]
-    with _connect(cfg) as conn:
+    # A Message-ID is ASCII; one that isn't can't be searched for (nor found).
+    ids = [m for m in dict.fromkeys(message_ids or []) if m.isascii()][:100]
+    with _connect(cfg, timeout=30) as conn:
         _select(conn, folder, readonly=True)
         if ids:
             keys: list[list[str]] = []

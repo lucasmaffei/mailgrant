@@ -126,14 +126,14 @@ def build_log_router(
         limit: int = Query(PAGE, ge=1, le=500),
         who: Principal = Depends(person),
     ) -> dict[str, Any]:
-        rows = store.audit_log(limit=limit + 1, before_id=before_id, **f)
+        rows = store.audit_log(limit=limit + 1, before_id=before_id, visible=who.mailboxes, **f)
         more = len(rows) > limit
         rows = rows[:limit]
         return {
             "entries": [entry(r) for r in rows],
             "next_before": rows[-1]["id"] if more and rows else None,
             "agents": [a.name for a in cfg.agents],
-            "mailboxes": [{"name": m.name, "address": address(m)} for m in cfg.mailboxes],
+            "mailboxes": [{"name": m.name, "address": address(m)} for m in who.visible(cfg)],
             "person": who.name,
         }
 
@@ -149,7 +149,7 @@ def build_log_router(
             format=format,
             filters={k: v for k, v in f.items() if v},
         )
-        rows = store.iter_audit_log(EXPORT_MAX, **f)
+        rows = store.iter_audit_log(EXPORT_MAX, visible=who.mailboxes, **f)
 
         def as_csv() -> Iterator[str]:
             buf = io.StringIO()
@@ -233,7 +233,7 @@ def build_log_router(
                     for i in group:
                         if (h := by_uid.get(str(i["uid"]))) is not None:
                             found[str(i.get("key"))] = h
-            except ImapError:
+            except (ImapError, ValueError):
                 continue  # that mailbox shows no subjects; the log itself is unaffected
         return {"found": found}
 

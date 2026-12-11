@@ -268,6 +268,24 @@ class Config(BaseModel):
             for ref in self.web.user.mailboxes:
                 if ref != ALL_MAILBOXES and self.find(ref) is None:
                     raise ValueError(f"web user references unknown mailbox {ref!r}")
+            # The person approves an approval agent's mail and gets its subject
+            # in a push: they must see every mailbox it sends from.
+            if ALL_MAILBOXES not in self.web.user.mailboxes:
+                theirs = {m.name for r in self.web.user.mailboxes if (m := self.find(r))}
+                for a in self.agents:
+                    if not a.send_approval:
+                        continue
+                    boxes = (
+                        {m.name for m in self.mailboxes}
+                        if ALL_MAILBOXES in a.mailboxes
+                        else {m.name for r in a.mailboxes if (m := self.find(r))}
+                    )
+                    if boxes - theirs:
+                        raise ValueError(
+                            f"agent {a.name!r}: its mail waits for the web user's approval, "
+                            "but the web user can't see "
+                            f"{', '.join(repr(b) for b in sorted(boxes - theirs))}"
+                        )
         for m in self.mailboxes:
             if m.smtp is not None and m.smtp.save_copy_to and m.imap is None:
                 raise ValueError(f"mailbox {m.name!r}: smtp.save_copy_to needs imap configured")
