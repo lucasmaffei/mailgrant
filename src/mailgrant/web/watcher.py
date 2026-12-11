@@ -45,6 +45,8 @@ class Watcher:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock_file: Any = None
+        # Other periodic chores, run once per round (expiring approvals).
+        self.on_round: list[Any] = []
 
     def start(self) -> bool:
         lock_path = Path(self.store.dir) / "watcher.lock"
@@ -68,6 +70,11 @@ class Watcher:
 
     def _run(self) -> None:
         while not self._stop.is_set():
+            for chore in self.on_round:
+                try:
+                    chore()
+                except Exception:  # noqa: BLE001 - one chore must not stop the watcher
+                    log.exception("watcher chore failed")
             try:
                 self.check_once()
             except Exception:  # noqa: BLE001 - keep watching whatever happened

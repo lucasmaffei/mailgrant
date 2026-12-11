@@ -205,6 +205,7 @@ def test_mailboxes_and_whoami_show_only_the_grant(client: TestClient) -> None:
         "scopes": ["mark", "read", "send"],
         "mailboxes": ["beta", "gamma"],
         "all_mailboxes": False,
+        "send_approval": False,
     }
 
 

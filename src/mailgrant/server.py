@@ -14,7 +14,10 @@ URL shape:
   GET    /mailboxes/{name}/messages/{uid}?folder=
   DELETE /mailboxes/{name}/messages/{uid}?folder=&permanent=
   POST   /mailboxes/{name}/messages/{uid}/seen        body: {"seen": bool}
-  POST   /mailboxes/{name}/send                       (SMTP)
+  POST   /mailboxes/{name}/send                       (SMTP; 202 + pending_id for agents
+                                                       whose mail needs approval)
+  GET    /sends/{pending_id}?wait=                    a send waiting for approval, and its outcome
+  GET    /sends?status=pending|all                    the caller's sends waiting for approval
   GET    /whoami                                      the caller's agent, scopes, mailboxes
 
 Every route answers only for the mailboxes and scopes granted to the bearer
@@ -29,10 +32,11 @@ import logging
 from typing import Any, AsyncIterator
 
 from fastapi import Body, FastAPI, HTTPException, Path, Query, Request
+from fastapi.responses import JSONResponse
 from starlette.routing import Mount
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import __version__, audit
+from . import __version__, approvals, audit
 from .config import Config, ConfigError, MailboxConfig, load_config
 from .grants import Forbidden, NotFound, Principal, authenticate, check_sender
 from .grants import resolve as grant_resolve
@@ -245,6 +249,7 @@ def create_app(config: Config | None = None) -> FastAPI:
             "scopes": sorted(who.scopes),
             "mailboxes": [m.name for m in who.visible(cfg)],
             "all_mailboxes": who.mailboxes is None,
+            "send_approval": who.approval,
         }
 
     @app.get("/mailboxes", response_model=MailboxList)
@@ -469,6 +474,18 @@ def create_app(config: Config | None = None) -> FastAPI:
         except Forbidden as e:
             audit.record(who, "send", "denied", mailbox=mb.name, reason="from_address")
             raise HTTPException(status_code=403, detail=str(e)) from e
+        if _who(request).approval:
+            # Queued for the person, not sent: 202 and an id to check on.
+            try:
+                pending = approvals.queue().submit(
+                    _who(request), mb, req.model_dump(mode="json"), "rest"
+                )
+            except approvals.ApprovalUnavailable as e:
+                audit.record(who, "send", "denied", mailbox=mb.name, reason="no_approval_queue")
+                raise HTTPException(status_code=503, detail=str(e)) from e
+            except approvals.TooManyPending as e:
+                raise HTTPException(status_code=429, detail=str(e)) from e
+            return JSONResponse(pending, status_code=202)  # type: ignore[return-value]
         copy_to = (
             (mb.imap, mb.smtp.save_copy_to)  # type: ignore[union-attr]
             if mb.imap is not None and mb.smtp and mb.smtp.save_copy_to
@@ -501,5 +518,37 @@ def create_app(config: Config | None = None) -> FastAPI:
             in_reply_to=req.in_reply_to,
         )
         return result
+
+    # ── Sends waiting for approval ──────────────────────────────────────────
+
+    def _sender(request: Request) -> Principal:
+        who = _who(request)
+        try:
+            who.require("send")
+        except Forbidden as e:
+            audit.record(who.name, "send_status", "denied", reason="scope")
+            raise HTTPException(status_code=403, detail=str(e)) from e
+        return who
+
+    @app.get("/sends/{pending_id}")
+    def send_status(
+        request: Request,
+        pending_id: str = Path(..., max_length=64),
+        wait: int = Query(0, ge=0, le=30, description="Seconds to wait for a decision"),
+    ) -> dict[str, Any]:
+        who = _sender(request)
+        queue = approvals.current()
+        found = queue.status(who, pending_id, wait) if queue is not None else None
+        if found is None:
+            raise HTTPException(status_code=404, detail=f"unknown pending send: {pending_id!r}")
+        return found
+
+    @app.get("/sends")
+    def my_sends(
+        request: Request, status: str = Query("pending", pattern="^(pending|all)$")
+    ) -> dict[str, Any]:
+        who = _sender(request)
+        queue = approvals.current()
+        return {"sends": queue.mine(who, status) if queue is not None else []}
 
     return app

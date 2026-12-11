@@ -28,6 +28,7 @@ def build_admin_router(
     managed: Managed,
     person: Callable[..., Principal],
     confirmed: Callable[[Request], None],
+    approvals: Any = None,
 ) -> APIRouter:
     assert cfg.web is not None
     origin = cfg.web.origin
@@ -63,6 +64,8 @@ def build_admin_router(
                 else [m.name for ref in a.mailboxes if (m := cfg.find(ref)) is not None]
             ),
             "scopes": list(a.scopes),
+            "send_approval": a.send_approval,
+            "enabled": a.enabled,
             "token_created_at": dates.get(a.name),
         }
 
@@ -182,6 +185,7 @@ def build_admin_router(
             target=name,
             scopes=list(agent.scopes),
             mailboxes=list(agent.mailboxes),
+            send_approval=agent.send_approval,
         )
         return {"agent": agent_view(agent, managed.token_dates())}
 
@@ -195,6 +199,18 @@ def build_admin_router(
         audit.record(who.name, "manage_agent_token", target=name)
         return connect_info(token)
 
+    @router.post("/agents/{name}/revoke")
+    def revoke(name: str, request: Request, who: Principal = Depends(person)) -> dict[str, Any]:
+        confirmed(request)
+        try:
+            agent = managed.revoke_agent(name)
+        except ManageError as e:
+            raise fail(e) from e
+        audit.record(who.name, "manage_agent_revoked", target=name)
+        if approvals is not None:
+            approvals.drop_agent(name)
+        return {"agent": agent_view(agent, managed.token_dates())}
+
     @router.delete("/agents/{name}")
     def remove_agent(name: str, request: Request, who: Principal = Depends(person)) -> dict:
         confirmed(request)
@@ -203,6 +219,8 @@ def build_admin_router(
         except ManageError as e:
             raise fail(e) from e
         audit.record(who.name, "manage_agent_removed", target=name)
+        if approvals is not None:
+            approvals.drop_agent(name)
         return {"ok": True}
 
     @router.get("/export")
