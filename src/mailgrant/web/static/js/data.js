@@ -24,6 +24,7 @@ async function refreshCounts() {
     const c = await api("/counts");
     state.counts = c.unseen;
     state.total = c.total;
+    state.pendingApprovals = c.pending_approvals || 0;
     if ("setAppBadge" in navigator) c.total ? navigator.setAppBadge(c.total) : navigator.clearAppBadge();
     render();
   } catch (_) {

@@ -402,5 +402,32 @@
  "{agent} listed the inbox": "{agent} 列出了收件箱",
  "{agent} refused an email": "{agent} 拒绝了一封邮件",
  "{agent} searched the mailbox": "{agent} 搜索了邮箱",
- "{agent}'s email was not sent": "{agent} 的邮件没有发出"
+ "{agent}'s email was not sent": "{agent} 的邮件没有发出",
+ "A note for {agent} (optional). It reads it when it checks the send.": "给 {agent} 的备注（可选）。它查询这次发送时会读到。",
+ "Already decided.": "已经处理过了。",
+ "Approvals": "批准",
+ "Approve and send": "批准并发送",
+ "Cc": "抄送",
+ "Decided": "已处理",
+ "Emails from agents that wait for you before they leave": "等你批准后才会发出的智能体邮件",
+ "Expired without an answer": "未处理，已过期",
+ "Expires in less than an hour": "不到一小时后过期",
+ "In reply to": "回复",
+ "Not sent: its permissions changed": "未发送：它的权限已更改",
+ "Nothing waiting. When an agent with approval sends, the email shows up here and on your phone.": "没有待处理的邮件。需要批准的智能体发送时，邮件会出现在这里和你的手机上。",
+ "Refuse": "拒绝",
+ "Refused {when}": "已拒绝 · {when}",
+ "Refused. {agent} gets your note when it checks.": "已拒绝。{agent} 查询时会收到你的备注。",
+ "Reply to": "回复到",
+ "Sent {when}": "已发送 · {when}",
+ "The content was erased once it was decided; only who, where and when are kept.": "处理后内容已删除；只保留谁、在哪里、何时。",
+ "The mail server refused it": "邮件服务器拒绝了它",
+ "Waiting": "待处理",
+ "Your note: {note}": "你的备注：{note}",
+ "an earlier email in the conversation": "会话中较早的一封邮件",
+ "{agent} to {to}": "{agent} 发给 {to}",
+ "{agent} wants to send an email": "{agent} 想发送一封邮件",
+ "Expires in {n} hour": {
+  "other": "{n} 小时后过期"
+ }
 }
