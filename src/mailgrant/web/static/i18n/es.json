@@ -446,5 +446,9 @@
   "one": "Caduca en {n} hora",
   "other": "Caduca en {n} horas"
  },
- "You can't send email from mailgrant, so you can refuse this one but not approve it.": "No puedes enviar correo desde mailgrant: puedes rechazar este, pero no aprobarlo."
+ "You can't send email from mailgrant, so you can refuse this one but not approve it.": "No puedes enviar correo desde mailgrant: puedes rechazar este, pero no aprobarlo.",
+ "Approving sends the email, and there is no permission to send.": "Aprobar envía el correo, y falta el permiso para enviar.",
+ "The email had an address or a header that can't go out; it didn't wait for approval.": "El correo tenía una dirección o un encabezado que no puede salir; no quedó esperando aprobación.",
+ "Its email needs approval and the app that approves it wasn't running; nothing was sent.": "Su correo necesita aprobación y la app que lo aprueba no estaba funcionando; no se envió nada.",
+ "Too many of its emails were already waiting for approval.": "Ya había demasiados correos suyos esperando aprobación."
 }

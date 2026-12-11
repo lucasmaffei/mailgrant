@@ -430,5 +430,9 @@
  "Expires in {n} hour": {
   "other": "{n} 小时后过期"
  },
- "You can't send email from mailgrant, so you can refuse this one but not approve it.": "你无法通过 mailgrant 发送邮件，因此只能拒绝这封邮件，不能批准。"
+ "You can't send email from mailgrant, so you can refuse this one but not approve it.": "你无法通过 mailgrant 发送邮件，因此只能拒绝这封邮件，不能批准。",
+ "Approving sends the email, and there is no permission to send.": "批准会发送这封邮件，但没有发送权限。",
+ "The email had an address or a header that can't go out; it didn't wait for approval.": "这封邮件的地址或邮件头无法发出，因此没有进入待批准。",
+ "Its email needs approval and the app that approves it wasn't running; nothing was sent.": "它的邮件需要批准，但负责批准的应用未运行；没有发送任何内容。",
+ "Too many of its emails were already waiting for approval.": "它已有太多邮件在等待批准。"
 }
