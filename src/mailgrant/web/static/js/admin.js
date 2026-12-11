@@ -94,6 +94,7 @@ function agentForm(name) {
     all: a ? a.mailboxes === "*" : false,
     boxes: new Set(a && a.mailboxes !== "*" ? a.mailboxes : []),
     scopes: new Set(a ? a.scopes : ["read"]),
+    approval: !!a?.send_approval,
   };
 }
 
@@ -158,7 +159,8 @@ function deleteMailbox() {
 
 function agentPayload(f) {
   return { name: f.name.trim(), description: f.description.trim(),
-    mailboxes: f.all ? ["*"] : [...f.boxes], scopes: SCOPES.filter((s) => f.scopes.has(s)) };
+    mailboxes: f.all ? ["*"] : [...f.boxes], scopes: SCOPES.filter((s) => f.scopes.has(s)),
+    send_approval: f.approval && f.scopes.has("send") };
 }
 
 function saveAgent() {
@@ -328,6 +330,11 @@ function agentPane() {
         toggleRow(t("All mailboxes"), f.all, () => { f.all = !f.all; render(); }, t("Includes the ones you add later.")),
         !f.all && boxes.map((m) => toggleRow(m.address, f.boxes.has(m.name), () => {
           f.boxes.has(m.name) ? f.boxes.delete(m.name) : f.boxes.add(m.name); render(); })))),
+    f.scopes.has("send") && h("section", { class: "section" },
+      h("h2", {}, t("Sending")),
+      h("div", { class: "plain" }, toggleRow(t("Send with your approval"), f.approval, () => { f.approval = !f.approval; render(); },
+        f.approval ? t("Its mail waits until you approve it here; it gets an id to check on.") :
+          t("Off: its mail goes out at once. A client that expects the email to leave right away breaks if you turn this on.")))),
     !f.isNew && h("section", { class: "section" },
       h("h2", {}, t("Token")),
       h("p", { class: "note tight" }, f.existing.token_created_at ? t("Created {date}.", { date: new Date(f.existing.token_created_at).toLocaleString(lang, { dateStyle: "short", timeStyle: "short" }) }) : t("Came from the config.")),
@@ -365,4 +372,4 @@ function manageAgents() {
   ];
 }
 
-export { loadAdmin, openForm, exportConfig, mailboxPane, agentPane, mailboxesSection, manageAgents };
+export { loadAdmin, openForm, exportConfig, mailboxPane, agentPane, mailboxesSection, manageAgents, sensitive, revealBox };

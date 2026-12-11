@@ -147,7 +147,6 @@
  "Everything": "Tout",
  "Sends": "Envois",
  "Blocked": "Bloqués",
- "What each one read, marked and sent": "Ce que chacun a lu, marqué et envoyé",
  "No activity yet.": "Aucune activité pour l’instant.",
  "Notifications": "Notifications",
  "On iPhone, notifications only arrive with mailgrant on the Home Screen.": "Sur iPhone, les notifications n’arrivent qu’avec mailgrant sur l’écran d’accueil.",
@@ -321,5 +320,54 @@
  "{n} passkey": {
   "one": "{n} passkey",
   "other": "{n} passkeys"
+ },
+ "Blocked lately": "Bloqués récemment",
+ "Calls per day over {n} days: {read} reads, {sent} sends, {denied} blocked": "Appels par jour sur {n} jours : {read} lectures, {sent} envois, {denied} bloqués",
+ "Change permissions": "Modifier les permissions",
+ "Its mail waits until you approve it here; it gets an id to check on.": "Ses e-mails attendent votre approbation ici ; il reçoit un identifiant pour suivre.",
+ "Last 30 days": "30 derniers jours",
+ "Last call": "Dernier appel",
+ "Last used {when}": "Dernière utilisation {when}",
+ "No agents yet.": "Aucun agent pour l’instant.",
+ "No call recorded from this agent. If nobody uses it any more, revoke its token.": "Aucun appel enregistré pour cet agent. Si plus personne ne l’utilise, révoquez son jeton.",
+ "No use recorded": "Aucune utilisation enregistrée",
+ "Nothing blocked.": "Rien de bloqué.",
+ "Off: its mail goes out at once. A client that expects the email to leave right away breaks if you turn this on.": "Désactivé : ses e-mails partent tout de suite. Un client qui attend un envoi immédiat cesse de fonctionner si vous l’activez.",
+ "Other": "Autres",
+ "Reads": "Lectures",
+ "Recent activity": "Activité récente",
+ "Revoke token": "Révoquer le jeton",
+ "Revoked: its token no longer works. Create a new token to bring it back.": "Révoqué : son jeton ne fonctionne plus. Créez un nouveau jeton pour le réactiver.",
+ "Send with your approval": "Envoyer avec votre approbation",
+ "Sending": "Envoi",
+ "Stop {agent}'s token now? Tap again": "Arrêter le jeton de {agent} maintenant ? Touchez à nouveau",
+ "Who holds a token, and what each one did": "Qui détient un jeton, et ce que chacun a fait",
+ "all mailboxes, including ones added later": "toutes les boîtes, y compris celles ajoutées plus tard",
+ "off": "désactivé",
+ "on": "activé",
+ "revoked": "révoqué",
+ "{agent} sends at once again.": "{agent} envoie de nouveau immédiatement.",
+ "{agent}'s mail now waits for your approval.": "Les e-mails de {agent} attendent désormais votre approbation.",
+ "{agent}'s token no longer works.": "Le jeton de {agent} ne fonctionne plus.",
+ "{day}: {read} read, {sent} sent, {other} other, {denied} blocked": "{day} : {read} lectures, {sent} envois, {other} autres, {denied} bloqués",
+ "idle for {n} day": {
+  "one": "inactif depuis {n} jour",
+  "other": "inactif depuis {n} jours"
+ },
+ "{n} waiting": {
+  "one": "{n} en attente",
+  "other": "{n} en attente"
+ },
+ "No call for {n} day. If nobody uses it any more, revoke its token.": {
+  "one": "Aucun appel depuis {n} jour. Si plus personne ne l’utilise, révoquez son jeton.",
+  "other": "Aucun appel depuis {n} jours. Si plus personne ne l’utilise, révoquez son jeton."
+ },
+ "{n} email waits for your approval": {
+  "one": "{n} e-mail attend votre approbation",
+  "other": "{n} e-mails attendent votre approbation"
+ },
+ "Plus {n} inbox listing, not drawn.": {
+  "one": "Plus {n} consultation de la boîte de réception, hors graphique.",
+  "other": "Plus {n} consultations de la boîte de réception, hors graphique."
  }
 }

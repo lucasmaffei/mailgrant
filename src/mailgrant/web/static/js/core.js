@@ -32,6 +32,7 @@ const state = {
   passkeys: null,
   agents: null,
   activity: null,
+  agentPage: null,
   actKind: "all",
   invite: null,
   push: { supported: false, subscribed: false },

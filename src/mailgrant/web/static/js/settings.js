@@ -6,6 +6,9 @@ import { menuButton } from "./list.js";
 import { render } from "./main.js";
 import { disablePush, enablePush } from "./push.js";
 
+// Settings are grouped the way a phone's are: a list of sections, each one its
+// own page. On a computer the list stays on the left and the section opens
+// beside it. #/settings/<key> names the section.
 function settingsSections() {
   const p = state.prefs;
   const agents = state.me.manage ? state.admin?.agents : state.agents?.agents;

@@ -1132,24 +1132,18 @@ def build_router(
             )
         return {"events": out}
 
-    @router.get("/agents")
-    def agents(who: Principal = Depends(person)) -> dict[str, Any]:
-        out = []
-        for a in cfg.agents:
-            boxes = (
-                "*"
-                if "*" in a.mailboxes
-                else [address(m) for ref in a.mailboxes if (m := cfg.find(ref)) is not None]
-            )
-            out.append(
-                {
-                    "name": a.name,
-                    "description": a.description,
-                    "mailboxes": boxes,
-                    "scopes": list(a.scopes),
-                }
-            )
-        return {"agents": out, "legacy_tokens": len(cfg.auth.tokens)}
+    from .agents_api import build_agents_router
+
+    router.include_router(
+        build_agents_router(
+            cfg,
+            store,
+            person,
+            address,
+            approvals,
+            managed.token_dates if managed is not None else None,
+        )
+    )
 
     # ── notifications ─────────────────────────────────────────────────────
 

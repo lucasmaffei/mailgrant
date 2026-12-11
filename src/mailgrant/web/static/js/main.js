@@ -1,8 +1,8 @@
 import { agentPane, mailboxPane, openForm } from "./admin.js";
-import { agentsPane } from "./agents.js";
+import { agentPage, agentsPane, loadAgent, loadAgents } from "./agents.js";
 import { composePane, leaveDraft, openDraft, saveDraft, startDraft } from "./compose.js";
 import { COMPOSE_VIEWS, LIST_VIEWS, WIDE, api, go, h, icon, route, state, toast } from "./core.js";
-import { clearThread, loadActivity, loadDrafts, loadList, loadMe, loadSettings, openThread, refreshCounts, threadMessage } from "./data.js";
+import { clearThread, loadDrafts, loadList, loadMe, loadSettings, openThread, refreshCounts, threadMessage } from "./data.js";
 import { setLanguage, storedLang, t } from "./i18n.js";
 import { authView, listPane, releaseGesture, sidebar, stopSelecting } from "./list.js";
 import { settingsPane } from "./settings.js";
@@ -56,8 +56,10 @@ async function onRoute() {
     } else if (r.name === "draft") {
       await openDraft(r.args[0], r.args[1]);
     } else if (r.name === "agents") {
-      render();
-      await loadActivity();
+      state.form = null;
+      if (state.reveal && state.reveal.agent !== r.args[0]) state.reveal = null;
+      if (r.args[0]) await loadAgent(r.args[0]);
+      else { render(); await loadAgents(); }
     } else if (r.name === "settings" && (r.args[0] === "mailbox" || r.args[0] === "agent") && state.me.manage) {
       await openForm(r.args[0], r.args[1] || "new");
     } else if (r.name === "settings") {
@@ -97,7 +99,7 @@ function render() {
   let detail;
   if (r.name === "m") detail = messagePane();
   else if (COMPOSE_VIEWS.includes(r.name)) detail = composePane();
-  else if (r.name === "agents") detail = agentsPane();
+  else if (r.name === "agents") detail = r.args[0] ? agentPage() : agentsPane();
   else if (r.name === "settings" && r.args[0] === "mailbox") detail = mailboxPane();
   else if (r.name === "settings" && r.args[0] === "agent") detail = agentPane();
   else if (r.name === "settings") detail = settingsPane();
