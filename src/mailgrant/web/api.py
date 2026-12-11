@@ -57,6 +57,7 @@ from ..imap_client import unified_search as imap_unified_search
 from ..smtp_client import SmtpError, build_message
 from ..smtp_client import send as smtp_send
 from . import html_view, i18n
+from .approvals import Approvals, Conflict
 from .managed import Managed
 from .push import Pusher
 from .store import Store, now
@@ -88,7 +89,11 @@ CONFIRM_WINDOW = timedelta(minutes=5)
 
 
 def build_router(
-    cfg: Config, store: Store, pusher: Pusher, managed: Managed | None = None
+    cfg: Config,
+    store: Store,
+    pusher: Pusher,
+    managed: Managed | None = None,
+    approvals: Approvals | None = None,
 ) -> APIRouter:
     assert cfg.web is not None
     web = cfg.web
@@ -558,7 +563,11 @@ def build_router(
 
         with ThreadPoolExecutor(max_workers=max(1, len(targets))) as ex:
             unseen = dict(ex.map(one, targets))
-        return {"unseen": unseen, "total": sum(v for v in unseen.values() if v)}
+        return {
+            "unseen": unseen,
+            "total": sum(v for v in unseen.values() if v),
+            "pending_approvals": approvals.count_for(who) if approvals else 0,
+        }
 
     @router.get("/inbox")
     def inbox(
@@ -1237,11 +1246,61 @@ def build_router(
         )
         return {"sent": sent}
 
+    # ── agent mail waiting for approval ───────────────────────────────────
+
+    if approvals is not None:
+
+        @router.get("/approvals")
+        def approval_list(
+            status: str = Query("pending", pattern="^(pending|all)$"),
+            who: Principal = Depends(person),
+        ) -> dict[str, Any]:
+            return {"approvals": approvals.for_person(who, status)}
+
+        @router.get("/approvals/{pid}")
+        def approval(pid: str, who: Principal = Depends(person)) -> dict[str, Any]:
+            found = approvals.detail(who, pid)
+            if found is None:
+                raise HTTPException(404, "unknown pending send")
+            return found
+
+        @router.get("/approvals/{pid}/html")
+        def approval_html(pid: str, who: Principal = Depends(person)) -> Response:
+            """The HTML body, as its own sandboxed document like any mail (no remote images)."""
+            html = approvals.html(who, pid)
+            if html is None:
+                raise HTTPException(404, "no HTML body")
+            return Response(
+                html_view.document(html, images=False),
+                media_type="text/html; charset=utf-8",
+                headers={
+                    "content-security-policy": html_view.policy(False),
+                    "x-frame-options": "SAMEORIGIN",
+                },
+            )
+
+        def decide(fn: Any, pid: str, *args: Any) -> dict[str, Any]:
+            try:
+                found = fn(*args)
+            except Conflict as e:
+                raise HTTPException(409, f"already {e}") from e
+            if found is None:
+                raise HTTPException(404, "unknown pending send")
+            return found
+
+        @router.post("/approvals/{pid}/approve")
+        def approve(pid: str, who: Principal = Depends(person)) -> dict[str, Any]:
+            return decide(approvals.approve, pid, who, pid)
+
+        @router.post("/approvals/{pid}/reject")
+        def reject(pid: str, body: dict = Body({}), who: Principal = Depends(person)) -> dict:
+            return decide(approvals.reject, pid, who, pid, str(body.get("note") or ""))
+
     if managed is not None:
         from .admin import build_admin_router
 
         managed.on_change.append(special_cache.clear)
-        router.include_router(build_admin_router(cfg, managed, person, confirmed))
+        router.include_router(build_admin_router(cfg, managed, person, confirmed, approvals))
 
     return router
 
@@ -1250,10 +1309,14 @@ def agent_send_notifier(cfg: Config, store: Store, pusher: Pusher):
     """Audit sink: store every entry, and push when an agent sends mail."""
     assert cfg.web is not None
     person_name = cfg.web.user.name
-    addresses = {
-        m.name: (m.imap.username if m.imap else m.smtp.username if m.smtp else m.name)
-        for m in cfg.mailboxes
-    }
+
+    def address(name: str) -> str:
+        # Looked up on each send: with `manage`, mailboxes come and go while
+        # the server runs.
+        mb = cfg.get(name)
+        if mb is None:
+            return name
+        return mb.imap.username if mb.imap else mb.smtp.username if mb.smtp else mb.name
 
     def sink(entry: dict[str, Any]) -> None:
         if entry.pop("via_web", False) and entry["action"].startswith("passkey"):
@@ -1264,6 +1327,8 @@ def agent_send_notifier(cfg: Config, store: Store, pusher: Pusher):
             via == "agent"
             and entry["action"] == "send"
             and entry["outcome"] == "ok"
+            # The person approved this one a moment ago.
+            and not entry.get("approved_by")
             and store.get_pref("notify_agent_send", True)
         ):
             lang = i18n.language(store)
@@ -1272,7 +1337,7 @@ def agent_send_notifier(cfg: Config, store: Store, pusher: Pusher):
                 "body": i18n.text(
                     lang,
                     "agent_sent_body",
-                    mailbox=addresses.get(entry.get("mailbox") or "", ""),
+                    mailbox=address(entry.get("mailbox") or ""),
                     to=", ".join(entry.get("to") or []),
                 ),
                 "tag": f"agent-send:{entry.get('message_id')}",

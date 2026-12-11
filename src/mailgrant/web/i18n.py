@@ -11,6 +11,8 @@ LANGUAGES = ("en", "pt-BR", "es", "fr", "zh-CN")
 
 MESSAGES: dict[str, dict[str, str]] = {
     "en": {
+        "approval_title": "{agent} wants to send an email",
+        "approval_body": "From {mailbox} to {to} · {subject}",
         "push_works": "Notifications are working.",
         "agent_sent": "{agent} sent an email",
         "agent_sent_body": "From {mailbox} to {to}",
@@ -18,6 +20,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "no_subject": "(no subject)",
     },
     "pt-BR": {
+        "approval_title": "{agent} quer enviar um e-mail",
+        "approval_body": "De {mailbox} para {to} · {subject}",
         "push_works": "As notificações estão funcionando.",
         "agent_sent": "{agent} enviou um e-mail",
         "agent_sent_body": "De {mailbox} para {to}",
@@ -25,6 +29,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "no_subject": "(sem assunto)",
     },
     "es": {
+        "approval_title": "{agent} quiere enviar un correo",
+        "approval_body": "De {mailbox} a {to} · {subject}",
         "push_works": "Las notificaciones funcionan.",
         "agent_sent": "{agent} envió un correo",
         "agent_sent_body": "De {mailbox} a {to}",
@@ -32,6 +38,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "no_subject": "(sin asunto)",
     },
     "fr": {
+        "approval_title": "{agent} veut envoyer un e-mail",
+        "approval_body": "De {mailbox} à {to} · {subject}",
         "push_works": "Les notifications fonctionnent.",
         "agent_sent": "{agent} a envoyé un e-mail",
         "agent_sent_body": "De {mailbox} à {to}",
@@ -39,6 +47,8 @@ MESSAGES: dict[str, dict[str, str]] = {
         "no_subject": "(sans objet)",
     },
     "zh-CN": {
+        "approval_title": "{agent} 想发送一封邮件",
+        "approval_body": "从 {mailbox} 发给 {to} · {subject}",
         "push_works": "通知已正常工作。",
         "agent_sent": "{agent} 发送了一封邮件",
         "agent_sent_body": "从 {mailbox} 发给 {to}",

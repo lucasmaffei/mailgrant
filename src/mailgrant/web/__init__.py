@@ -16,9 +16,12 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from .. import __version__, audit
+from .. import __version__
+from .. import approvals as approval_queue
+from .. import audit
 from ..config import Config
 from .api import agent_send_notifier, build_router
+from .approvals import Approvals
 from .push import Pusher
 from .store import Store
 from .watcher import Watcher
@@ -86,8 +89,10 @@ def mount(app: FastAPI, cfg: Config) -> tuple[Callable[[], None], Callable[[], N
         managed.bootstrap()
     pusher = Pusher(store, cfg.web.push_contact or cfg.web.origin)
     watcher = Watcher(cfg, store, pusher)
+    queue = Approvals(cfg, store, pusher)
+    watcher.on_round.append(queue.expire_due)
 
-    app.include_router(build_router(cfg, store, pusher, managed))
+    app.include_router(build_router(cfg, store, pusher, managed, queue))
     app.add_middleware(_AppHeaders)
 
     def page(name: str, media_type: str | None = None, **headers: str):
@@ -124,6 +129,7 @@ def mount(app: FastAPI, cfg: Config) -> tuple[Callable[[], None], Callable[[], N
     def start() -> None:
         audit.add_sink(agent_send_notifier(cfg, store, pusher))
         audit.add_seen_listener(store.set_seen)
+        approval_queue.register(queue)
         if watcher.start():
             log.info(
                 "web: watching %d mailbox(es) every %ds", len(watcher.mailboxes()), watcher.interval
@@ -132,7 +138,9 @@ def mount(app: FastAPI, cfg: Config) -> tuple[Callable[[], None], Callable[[], N
     def stop() -> None:
         watcher.stop()
         audit.clear_sinks()
+        approval_queue.unregister()
 
     app.state.web_store = store
+    app.state.web_approvals = queue
     app.state.web_watcher = watcher
     return start, stop

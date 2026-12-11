@@ -20,11 +20,12 @@ import contextlib
 import json
 from typing import Any, AsyncIterator, Callable
 
+import anyio
 import mcp.types as types
 from mcp.server import NotificationOptions, Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 
-from . import __version__, audit
+from . import __version__, approvals, audit
 from .config import Config, MailboxConfig
 from .grants import Forbidden, NotFound, Principal, check_sender
 from .grants import resolve as grant_resolve
@@ -115,7 +116,18 @@ TOOL_SCOPES: dict[str, str | None] = {
     "mark_seen": "mark",
     "delete_message": "delete",
     "send": "send",
+    "send_status": "send",
 }
+
+# Only agents whose mail needs approval see this tool, and for them `send`
+# says it queues instead of sending.
+APPROVAL_TOOLS = frozenset({"send_status"})
+_APPROVAL_NOTE = (
+    " For this agent the message is NOT sent at once: it waits for the person's "
+    "approval, and the result has `status: pending_approval` and a `pending_id`. "
+    "Check it with `send_status`; if it comes back `rejected`, tell the user the "
+    "`reason` instead of sending the same message again."
+)
 
 
 def _mailbox(cfg: Config, who: Principal, args: dict[str, Any], tool: str) -> MailboxConfig:
@@ -151,6 +163,7 @@ def _build_tools(
             "scopes": sorted(who.scopes),
             "mailboxes": [m.name for m in who.visible(_c)],
             "all_mailboxes": who.mailboxes is None,
+            "send_approval": who.approval,
         }
 
     handlers["whoami"] = _whoami
@@ -499,6 +512,14 @@ def _register_smtp_tools(
         except Forbidden:
             audit.record(who.name, "send", "denied", mailbox=mb.name, reason="from_address")
             raise
+        if who.approval:
+            try:
+                return approvals.queue().submit(who, mb, dict(args), "mcp")
+            except approvals.ApprovalUnavailable:
+                audit.record(
+                    who.name, "send", "denied", mailbox=mb.name, reason="no_approval_queue"
+                )
+                raise
         copy_to = (
             (mb.imap, smtp.save_copy_to) if mb.imap is not None and smtp.save_copy_to else None
         )
@@ -532,6 +553,36 @@ def _register_smtp_tools(
 
     handlers["send"] = _send
 
+    tools.append(
+        types.Tool(
+            name="send_status",
+            description=(
+                "Check a send that waits for the person's approval: `pending_approval`, "
+                "`sent` (with `message_id`), `rejected` (with the person's `reason`), "
+                "`expired` or `failed`. `wait` (up to 30 seconds) waits for a decision."
+            ),
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "pending_id": {"type": "string", "description": "From the send result"},
+                    "wait": {"type": "integer", "minimum": 0, "maximum": 30, "default": 0},
+                },
+                "required": ["pending_id"],
+                "additionalProperties": False,
+            },
+        )
+    )
+
+    def _send_status(args: dict[str, Any], who: Principal, _c: Config = cfg) -> dict[str, Any]:
+        pid = str(args.get("pending_id") or "")
+        queue = approvals.current()
+        found = queue.status(who, pid, float(args.get("wait") or 0)) if queue else None
+        if found is None:
+            raise ValueError(f"unknown pending send: {pid!r}")
+        return found
+
+    handlers["send_status"] = _send_status
+
 
 def build_mcp_app(cfg: Config) -> Server:
     """Build the low-level MCP `Server` with all tools registered for `cfg`."""
@@ -552,10 +603,19 @@ def build_mcp_app(cfg: Config) -> Server:
         scope = TOOL_SCOPES.get(tool)
         return scope is None or who.has(scope)
 
+    def _for(who: Principal, tool: types.Tool) -> types.Tool:
+        if tool.name == "send" and who.approval:
+            return tool.model_copy(update={"description": tool.description + _APPROVAL_NOTE})
+        return tool
+
     @server.list_tools()
     async def list_tools() -> list[types.Tool]:
         who = _caller()
-        return [t for t in tools if _allowed(who, t.name)]
+        return [
+            _for(who, t)
+            for t in tools
+            if _allowed(who, t.name) and (who.approval or t.name not in APPROVAL_TOOLS)
+        ]
 
     @server.call_tool()
     async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextContent]:
@@ -573,8 +633,20 @@ def build_mcp_app(cfg: Config) -> Server:
                     mailbox=(arguments or {}).get("mailbox"),
                 )
                 raise Forbidden(f"agent {who.name!r} lacks the {TOOL_SCOPES[name]!r} scope")
-            result = fn(arguments or {}, who)
-        except (ImapError, SmtpError, ValueError, NotFound, Forbidden) as e:
+            if name == "send_status":
+                # It may wait up to 30 s: not on the event loop.
+                result = await anyio.to_thread.run_sync(fn, arguments or {}, who)
+            else:
+                result = fn(arguments or {}, who)
+        except (
+            ImapError,
+            SmtpError,
+            ValueError,
+            NotFound,
+            Forbidden,
+            approvals.ApprovalUnavailable,
+            approvals.TooManyPending,
+        ) as e:
             return [types.TextContent(type="text", text=json.dumps({"error": str(e)}))]
         return [types.TextContent(type="text", text=json.dumps(result, default=str))]
 
