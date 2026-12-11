@@ -24,6 +24,11 @@ audit_log: true
 #
 # A mailbox outside an agent's grant is invisible to it: it answers exactly
 # like a mailbox that doesn't exist.
+#
+# Optional, per agent:
+#   send_approval: true  — its mail waits for your approval in the web app
+#                          (needs `web`); `send` answers 202 with a pending_id
+#   enabled: false       — keep the agent and its history, refuse its token
 agents:
   - name: support-bot
     description: "Answers customer email"
@@ -67,6 +72,7 @@ agents:
 #                                          # (set MAILGRANT_SECRET_KEY; imports the
 #                                          # lists below on first start, then ignores them)
 #   # setup_code: ${MAILGRANT_SETUP_CODE}  # default; see below
+#   # approval_hours: 24                   # how long a send waits for approval (1–168)
 #
 # First sign-in: run `mailgrant invite` and open the link on your phone, or set
 # MAILGRANT_SETUP_CODE (12+ characters) and type it on the sign-in screen. The

@@ -12,7 +12,7 @@ client, see [connect-agents.md](connect-agents.md).
 | `read` | `mailboxes`, `inbox`, `list_folders`, `list_messages`, `search`, `get_message` |
 | `mark` | `mark_seen` |
 | `delete` | `delete_message` |
-| `send` | `send` |
+| `send` | `send`, and `send_status` for agents whose mail needs approval |
 
 Reading never changes a message: folders are opened read-only (`EXAMINE`), so
 the Seen flag stays as the humans left it.
@@ -37,6 +37,8 @@ All routes except `/health` need `Authorization: Bearer <token>`.
 | `POST` | `/mailboxes/{name}/messages/{uid}/seen` | mark | Body `{"seen": true\|false}` |
 | `DELETE` | `/mailboxes/{name}/messages/{uid}?folder=&permanent=` | delete | Move to trash, or erase |
 | `POST` | `/mailboxes/{name}/send` | send | Send (see below) |
+| `GET` | `/sends/{pending_id}?wait=` | send | A send waiting for approval: its state (`wait` ≤ 30 s waits for a decision) |
+| `GET` | `/sends?status=pending\|all` | send | This agent's sends waiting for approval, or all of them |
 
 `{name}` also accepts the mailbox address. `/inbox` and `/search` take `from`,
 `to`, `subject`, `body`, `text`, `since`, `before` (IMAP dates like
@@ -71,3 +73,39 @@ Send body:
 Errors are JSON `{"detail": "…"}`: `401` bad or missing token · `403` scope
 missing or `from_address` not allowed · `404` mailbox unknown **or not
 granted** · `409` mailbox lacks IMAP/SMTP · `502` the mail server refused.
+
+## Sends that wait for approval
+
+An agent configured with `send_approval: true` does not send at once. Its
+`send` (REST or MCP) answers **`202 Accepted`** with nothing sent yet:
+
+```json
+{"pending_id": "ps_Vb3…", "status": "pending_approval", "mailbox": "contact",
+ "to": ["client@example.com"], "created_at": "…", "expires_at": "…",
+ "status_url": "/sends/ps_Vb3…"}
+```
+
+The person gets a push notification and approves the email as it is, or
+refuses it with a note, in the web app (no editing). The agent learns the
+outcome from `GET /sends/{pending_id}` (or the MCP tool `send_status`), which
+returns the same object with `status` one of:
+
+| `status` | Also carries | Meaning |
+|---|---|---|
+| `pending_approval` | | Still waiting (or being sent right now) |
+| `sent` | `message_id`, maybe `copy_error` | Approved and sent |
+| `rejected` | `reason` | Refused; `reason` is the person's note, or `grant_changed` if the agent lost the right to send in the meantime |
+| `expired` | | Nobody decided within `web.approval_hours` (24 h by default) |
+| `failed` | `error` | Approved, but the mail server refused it |
+
+`?wait=30` holds the request until something changes, so an agent can poll
+calmly. Only the agent that asked can see its sends; another token gets `404`.
+`whoami` says `"send_approval": true` for such an agent, and its MCP tool list
+gains `send_status` (other agents don't see it).
+
+Two more answers are specific to it: `503` when the approval queue is not
+running (the web app is off): the email is refused, never sent without
+approval · `429` when 50 of its sends are already waiting.
+
+A client that expects the email to have left when `send` returns breaks with
+this switch on; leave it off for those.

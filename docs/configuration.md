@@ -17,6 +17,7 @@ agents:
     token_sha256: "9f86d08…"          # from `mailgrant token`; or token: "${SUPPORT_TOKEN}"
     mailboxes: [contact]              # names, addresses, or "*"
     scopes: [read, mark, send]
+    send_approval: true               # optional: its mail waits for your OK in the web app
 
 mailboxes:
   - name: contact
@@ -50,6 +51,15 @@ web:                                  # optional, see [web-app.md](web-app.md)
 - `auth.tokens` (from docker-mailbox) still works and grants everything to everyone holding it. `mailgrant check` warns about it.
 - Changing the config file needs a restart. With `web.manage: true`, mailboxes and agents live in the app instead and change without one.
 
+## Agent options
+
+| Key | Default | Notes |
+|---|---|---|
+| `mailboxes` | — | Names, addresses, or `"*"` (every mailbox, including ones added later) |
+| `scopes` | — | Any of `read`, `mark`, `delete`, `send` |
+| `send_approval` | `false` | Its sends wait for the person's approval in the web app (see [api.md](api.md#sends-that-wait-for-approval)). Needs the web app on |
+| `enabled` | `true` | `false` keeps the agent and its history but refuses its token. Written by **Revogar token** in the app; a new token turns it back on |
+
 ## Mailbox options
 
 | Key | Default | Notes |
@@ -75,6 +85,7 @@ web:                                  # optional, see [web-app.md](web-app.md)
 | `web.push_contact` | origin | `mailto:` or `https:` contact for push services |
 | `web.manage` | `false` | Manage mailboxes and agents in the app; needs `MAILGRANT_SECRET_KEY`. See [web-app.md](web-app.md#manage-mailboxes-and-agents-in-the-app-optional) |
 | `web.setup_code` | `MAILGRANT_SETUP_CODE` | Code typed on the sign-in screen to create the first passkey; dead once one exists |
+| `web.approval_hours` | `24` | How long a send waits for approval before it expires (1 to 168) |
 
 ## Audit log
 
@@ -91,4 +102,5 @@ Subjects and bodies are never logged.
 
 On Coolify, the application's **Logs** tab shows them; filter by
 `mailgrant.audit`. Ship them elsewhere if you need retention. With the web app
-on, the same events also make up each agent's timeline in the app.
+on, the same events are kept 180 days and make up each agent's page and the
+**Log** screen, which filters them and exports them as CSV or JSON.
