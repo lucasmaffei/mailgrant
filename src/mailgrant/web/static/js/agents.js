@@ -2,6 +2,7 @@ import { loadAdmin, revealBox, sensitive } from "./admin.js";
 import { api, clock, dayLabel, enc, h, icon, scopeWord, state, toast, when } from "./core.js";
 import { lang, t, tn } from "./i18n.js";
 import { menuButton } from "./list.js";
+import { logHref } from "./log.js";
 import { render } from "./main.js";
 
 // ── what an agent did, in words ─────────────────────────────────────────────
@@ -16,10 +17,27 @@ function describe(e) {
       action || t("Not allowed to {action}.", { action: e.action })];
   }
   if (e.outcome === "error") return [t("{agent}: {action} failed", { agent: e.agent, action: e.action }), t("The mail server refused.")];
+  if (e.action === "send" && e.outcome === "pending") return [t("{agent} asked to send an email", { agent: e.agent }), to ? t("To {who}. Waiting for your approval.", { who: to }) : t("Waiting for your approval.")];
+  if (e.action === "send" && e.outcome === "rejected") return [t("{agent}'s email was not sent", { agent: e.agent }),
+    e.reason === "grant_changed" ? t("Its permissions changed before the approval.") : t("You refused it.")];
+  if (e.action === "send" && e.outcome === "expired") return [t("{agent}'s email was not sent", { agent: e.agent }), t("Nobody approved it in time.")];
   if (e.action === "send") return [t("{agent} sent an email", { agent: e.agent }), to ? t("To {who}.", { who: to }) : ""];
   if (e.action === "get_message") return [t("{agent} read a message", { agent: e.agent }), ""];
   if (e.action === "mark_seen") return [t("{agent} marked it as read", { agent: e.agent }), ""];
   if (e.action === "delete_message") return [t("{agent} moved it to the trash", { agent: e.agent }), e.moved_to ? t("Folder {folder}.", { folder: e.moved_to }) : ""];
+  const plain = {
+    search: t("{agent} searched the mailbox", { agent: e.agent }),
+    inbox: t("{agent} listed the inbox", { agent: e.agent }),
+    list_messages: t("{agent} listed messages", { agent: e.agent }),
+    list_folders: t("{agent} listed the folders", { agent: e.agent }),
+    flag: t("{agent} changed a star", { agent: e.agent }),
+    archive: t("{agent} archived it", { agent: e.agent }),
+    approve_send: t("{agent} approved an email", { agent: e.agent }),
+    reject_send: t("{agent} refused an email", { agent: e.agent }),
+    log_export: t("{agent} exported the log", { agent: e.agent }),
+  }[e.action];
+  if (plain) return [plain, ""];
+  if (e.action.startsWith("manage_")) return [t("{agent} changed the settings", { agent: e.agent }), e.target || ""];
   return [`${e.agent}: ${e.action}`, ""];
 }
 
@@ -107,7 +125,10 @@ function agentsPane() {
             h("span", { class: "medium" }, a.name),
             h("span", { class: "detail" }, `${lastUse(a)} · ${scopeText(a.scopes)} · ${boxText(a.mailboxes)}`)),
           h("span", { class: "flags" }, flags(a)),
-          icon("chevron")))),
+          icon("chevron"))),
+        h("a", { class: "item link-item", href: "#/log" },
+          h("span", { class: "grow" }, h("span", {}, t("Full log")), h("span", { class: "detail" }, t("Filter by agent, mailbox, action and period; export it"))),
+          icon("chevron"))),
       h("section", { class: "section" },
         h("div", { class: "section-head" },
           h("h2", {}, t("Recent activity")),
@@ -246,7 +267,10 @@ function agentPage() {
         h("div", { class: "item" }, h("span", { class: "grow" }, h("span", {}, t("In the mailboxes")),
           a.mailboxes === "*" ? h("span", { class: "detail" }, t("all mailboxes, including ones added later")) :
             h("span", { class: "detail mono" }, a.mailboxes.join(", ")))),
-        manage && h("div", { class: "item" }, h("a", { class: "btn quiet small link-btn", href: `#/settings/agent/${enc(a.name)}` }, t("Change permissions")))),
+        h("a", { class: "item link-item", href: logHref({ agent: a.name, period: "30" }) },
+          h("span", { class: "grow" }, h("span", {}, t("See in the log"))), icon("chevron")),
+        manage && h("a", { class: "item link-item", href: `#/settings/agent/${enc(a.name)}` },
+          h("span", { class: "grow" }, h("span", {}, t("Change permissions"))), icon("chevron"))),
       h("section", { class: "section" },
         h("h2", {}, t("Last 30 days")),
         volumeChart(a.series),

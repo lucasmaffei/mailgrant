@@ -125,6 +125,7 @@ function sidebar(r, drawer = false) {
     ),
     h("nav", { class: "bottom", "aria-label": t("More") },
       h("a", { href: "#/agents", "aria-current": r.name === "agents" ? "page" : null }, h("span", {}, t("Agents"))),
+      h("a", { href: "#/log", "aria-current": r.name === "log" ? "page" : null }, h("span", {}, t("Log"))),
       h("a", { href: "#/settings", "aria-current": r.name === "settings" ? "page" : null }, h("span", {}, t("Settings"))),
     ),
   );

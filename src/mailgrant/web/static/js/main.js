@@ -5,6 +5,7 @@ import { COMPOSE_VIEWS, LIST_VIEWS, WIDE, api, go, h, icon, route, state, toast 
 import { clearThread, loadDrafts, loadList, loadMe, loadSettings, openThread, refreshCounts, threadMessage } from "./data.js";
 import { setLanguage, storedLang, t } from "./i18n.js";
 import { authView, listPane, releaseGesture, sidebar, stopSelecting } from "./list.js";
+import { loadLog, logPane } from "./log.js";
 import { settingsPane } from "./settings.js";
 import { messagePane } from "./thread.js";
 
@@ -60,6 +61,9 @@ async function onRoute() {
       if (state.reveal && state.reveal.agent !== r.args[0]) state.reveal = null;
       if (r.args[0]) await loadAgent(r.args[0]);
       else { render(); await loadAgents(); }
+    } else if (r.name === "log") {
+      state.form = null;
+      await loadLog();
     } else if (r.name === "settings" && (r.args[0] === "mailbox" || r.args[0] === "agent") && state.me.manage) {
       await openForm(r.args[0], r.args[1] || "new");
     } else if (r.name === "settings") {
@@ -79,7 +83,7 @@ function tabs(r) {
   const tab = (href, name, label, active) => h("a", { class: "tab", href, "aria-current": active ? "page" : null }, icon(name), label);
   return h("nav", { class: "tabs", "aria-label": t("Sections") },
     tab("#/inbox", "inbox", t("Inbox"), LIST_VIEWS.includes(r.name) || r.name === "m"),
-    tab("#/agents", "agents", t("Agents"), r.name === "agents"),
+    tab("#/agents", "agents", t("Agents"), r.name === "agents" || r.name === "log"),
     tab("#/settings", "settings", t("Settings"), r.name === "settings"));
 }
 
@@ -100,11 +104,12 @@ function render() {
   if (r.name === "m") detail = messagePane();
   else if (COMPOSE_VIEWS.includes(r.name)) detail = composePane();
   else if (r.name === "agents") detail = r.args[0] ? agentPage() : agentsPane();
+  else if (r.name === "log") detail = logPane();
   else if (r.name === "settings" && r.args[0] === "mailbox") detail = mailboxPane();
   else if (r.name === "settings" && r.args[0] === "agent") detail = agentPane();
   else if (r.name === "settings") detail = settingsPane();
   else detail = state.view === "drafts" ? h("section", { class: "pane pane-detail" }, h("div", { class: "empty" }, t("Choose a draft to continue."))) : messagePane();
-  document.body.dataset.view = ["agents", "settings"].includes(r.name) ? "page" :
+  document.body.dataset.view = ["agents", "log", "settings"].includes(r.name) ? "page" :
     r.name === "m" || COMPOSE_VIEWS.includes(r.name) ? "detail" : "list";
   document.body.dataset.selecting = state.selecting ? "1" : "";
   root.append(h("div", { class: "shell" }, sidebar(r), listPane(), detail), tabs(r));
