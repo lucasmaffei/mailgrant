@@ -11,10 +11,17 @@ import { render } from "./main.js";
 function describe(e) {
   const to = (e.to || []).join(", ");
   if (e.outcome === "denied") {
-    const action = { delete_message: t("Not allowed to delete."), send: t("Not allowed to send."), mark_seen: t("Not allowed to mark messages.") }[e.action];
+    const action = { delete_message: t("Not allowed to delete."), send: t("Not allowed to send."), mark_seen: t("Not allowed to mark messages."),
+      approve_send: t("Approving sends the email, and there is no permission to send.") }[e.action];
+    const why = {
+      not_found: t("Tried to use a mailbox outside its permission."),
+      from_address: t("Tried to send with a sender that isn't this mailbox's."),
+      invalid: t("The email had an address or a header that can't go out; it didn't wait for approval."),
+      no_approval_queue: t("Its email needs approval and the app that approves it wasn't running; nothing was sent."),
+      too_many_pending: t("Too many of its emails were already waiting for approval."),
+    }[e.reason];
     return [t("{agent} was blocked", { agent: e.agent }),
-      e.reason === "not_found" ? t("Tried to use a mailbox outside its permission.") :
-      e.reason === "from_address" ? t("Tried to send with a sender that isn't this mailbox's.") :
+      why ? why :
       action || t("Not allowed to {action}.", { action: e.action })];
   }
   if (e.outcome === "error") return [t("{agent}: {action} failed", { agent: e.agent, action: e.action }), t("The mail server refused.")];
