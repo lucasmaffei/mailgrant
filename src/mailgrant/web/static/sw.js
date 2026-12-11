@@ -1,11 +1,23 @@
 // mailgrant service worker: app shell cache, push notifications, badge.
 // Mail itself is never cached here: /app/api always goes to the network.
 
-const SHELL = "mailgrant-shell-v5";
+const SHELL = "mailgrant-shell-v6";
 const ASSETS = [
   "/app/",
   "/app/static/app.css",
   "/app/static/app.js",
+  "/app/static/js/admin.js",
+  "/app/static/js/agents.js",
+  "/app/static/js/auth.js",
+  "/app/static/js/compose.js",
+  "/app/static/js/core.js",
+  "/app/static/js/data.js",
+  "/app/static/js/i18n.js",
+  "/app/static/js/list.js",
+  "/app/static/js/main.js",
+  "/app/static/js/push.js",
+  "/app/static/js/settings.js",
+  "/app/static/js/thread.js",
   "/app/static/i18n/pt-BR.json",
   "/app/static/i18n/es.json",
   "/app/static/i18n/fr.json",

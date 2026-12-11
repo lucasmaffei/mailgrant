@@ -12,7 +12,10 @@ import pytest
 from mailgrant.web import i18n
 
 STATIC = Path(__file__).resolve().parents[1] / "src" / "mailgrant" / "web" / "static"
-SOURCE = (STATIC / "app.js").read_text()
+# The app is split in ES modules: app.js and static/js/*.js.
+SOURCE = "\n".join(
+    p.read_text() for p in [STATIC / "app.js", *sorted((STATIC / "js").glob("*.js"))]
+)
 LOCALES = ["pt-BR", "es", "fr", "zh-CN"]
 # Intl.PluralRules categories each language needs; "many" is optional where
 # CLDR uses it only for very large numbers.

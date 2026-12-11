@@ -141,6 +141,16 @@ def test_a_release_never_mixes_old_and_new_files(web_client: TestClient) -> None
     assert page.headers["cache-control"] == "no-cache"
     for path in ("/app/static/app.css", "/app/static/app.js", "/app/static/i18n/fr.json"):
         assert web_client.get(path).headers["cache-control"] == "no-cache", path
+    # The modules app.js imports carry no version in their URL: they must
+    # revalidate too, and the service worker must know every one of them.
+    static = Path(__file__).resolve().parents[1] / "src" / "mailgrant" / "web" / "static"
+    worker = (static / "sw.js").read_text()
+    modules = sorted((static / "js").glob("*.js"))
+    assert modules
+    for module in modules:
+        path = f"/app/static/js/{module.name}"
+        assert web_client.get(path).headers["cache-control"] == "no-cache", path
+        assert f'"{path}"' in worker, f"{path} missing from sw.js ASSETS"
 
 
 def test_agents_still_need_their_token(web_client: TestClient) -> None:
