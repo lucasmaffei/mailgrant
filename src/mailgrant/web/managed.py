@@ -199,8 +199,16 @@ class Managed:
 
     # ── changes ───────────────────────────────────────────────────────────
 
-    def save_mailbox(self, data: dict[str, Any], existing: str | None) -> MailboxConfig:
-        """Create (existing=None) or replace a mailbox. Blank passwords keep the saved ones."""
+    def save_mailbox(
+        self,
+        data: dict[str, Any],
+        existing: str | None,
+        check: Callable[[MailboxConfig], None] | None = None,
+    ) -> MailboxConfig:
+        """Create (existing=None) or replace a mailbox. Blank passwords keep the saved ones.
+
+        `check` sees the finished mailbox, saved passwords included, before it is
+        stored, and refuses it by raising ManageError."""
         with self._lock:
             self.load()
             old = self.cfg.get(existing) if existing else None
@@ -224,6 +232,8 @@ class Managed:
             if not existing:
                 mailboxes.append(mb)
             self._validate(mailboxes, self.cfg.agents)
+            if check is not None:
+                check(mb)
             self.store.managed_write(put={"mailboxes": {mb.name: self._seal(mb)}})
             self.load(force=True)
             return mb

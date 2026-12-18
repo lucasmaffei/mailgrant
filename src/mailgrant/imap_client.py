@@ -162,10 +162,13 @@ def _list(conn: imaplib.IMAP4) -> list[tuple[str, set[str]]]:
     return _parse_list(data)
 
 
-def check_login(cfg: ImapConfig, timeout: float = 15) -> list[str]:
-    """Log in and list the folders: proof that the settings work."""
+def check_login(cfg: ImapConfig, timeout: float = 15) -> tuple[list[str], str | None]:
+    """Log in and list the folders: proof that the settings work. Also names the
+    folder the server keeps sent mail in, if one looks like it, so a "Copy in"
+    folder that doesn't exist can be caught before any copy is lost."""
     with _connect(cfg, timeout=timeout) as conn:
-        return [name for name, _ in _list(conn)]
+        folders = _list(conn)
+    return [name for name, _ in folders], _pick_special(folders, "sent")
 
 
 def list_folders(cfg: ImapConfig) -> list[str]:
@@ -187,9 +190,10 @@ _SPECIAL_NAMES = {
 }
 
 
-def _find_special(conn: imaplib.IMAP4, kind: str, configured: str | None = None) -> str | None:
+def _pick_special(
+    folders: list[tuple[str, set[str]]], kind: str, configured: str | None = None
+) -> str | None:
     """The configured folder, else the one flagged \\<Kind>, else a well-known name."""
-    folders = _list(conn)
     names = {name for name, _ in folders}
     if configured:
         return configured if configured in names else None
@@ -200,6 +204,10 @@ def _find_special(conn: imaplib.IMAP4, kind: str, configured: str | None = None)
         if candidate in names:
             return candidate
     return None
+
+
+def _find_special(conn: imaplib.IMAP4, kind: str, configured: str | None = None) -> str | None:
+    return _pick_special(_list(conn), kind, configured)
 
 
 def _find_trash(conn: imaplib.IMAP4, cfg: ImapConfig) -> str | None:

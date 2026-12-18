@@ -240,6 +240,8 @@
  "Same username and password as IMAP": "Mesmo usuário e senha do IMAP",
  "Username": "Usuário",
  "Copy in": "Cópia em",
+ "There's no folder “{old}” here: changed to “{folder}”.": "Não existe a pasta “{old}” aqui: trocada por “{folder}”.",
+ "This mailbox has no folder “{folder}”, so sent mail can't be copied there.": "Esta caixa não tem a pasta “{folder}”, então os enviados não podem ser copiados para lá.",
  "Testing…": "Testando…",
  "Test connection": "Testar conexão",
  "Who uses it": "Quem usa",

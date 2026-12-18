@@ -226,7 +226,8 @@ def test_connection_test_uses_saved_passwords(
 ) -> None:
     seen = {}
     monkeypatch.setattr(
-        "mailgrant.web.admin.imap_check", lambda conf: seen.setdefault("imap", conf) and ["INBOX"]
+        "mailgrant.web.admin.imap_check",
+        lambda conf: seen.setdefault("imap", conf) and (["INBOX", "Sent Items"], "Sent Items"),
     )
 
     def smtp_fail(conf):
@@ -250,4 +251,75 @@ def test_connection_test_uses_saved_passwords(
             },
         ).json()
         assert r["imap"]["ok"] is True and seen["imap"].password == "secret-a"
+        assert r["imap"]["sent_folder"] == "Sent Items"
         assert r["smtp"] == {"ok": False, "error": "535 bad auth"}
+
+
+def gamma_with_copy(folder: str) -> dict:
+    login = {"host": "mail.invalid", "username": "g@example.org", "password": "pw-g"}
+    return {
+        "name": "gamma",
+        "imap": login,
+        "smtp": {**login, "from_address": "g@example.org", "save_copy_to": folder},
+    }
+
+
+def test_saving_refuses_a_copy_folder_the_mailbox_lacks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The form used to suggest "Sent" for every mailbox; on a server whose folder
+    # is "Sent Items" every copy failed and the Sent view showed only errors.
+    seen = []
+
+    def folders(conf, timeout=15):
+        seen.append(conf.password)
+        return ["INBOX", "Sent Items", "Trash"], "Sent Items"
+
+    monkeypatch.setattr("mailgrant.web.admin.imap_check", folders)
+    with client_for(write_config(tmp_path), monkeypatch) as c:
+        sign_in(c, monkeypatch)
+        r = c.post("/app/api/admin/mailboxes", headers=H, json=gamma_with_copy("Sent"))
+        assert r.status_code == 422
+        assert "'Sent'" in r.json()["detail"] and "'Sent Items'" in r.json()["detail"]
+        assert not any(
+            m["name"] == "gamma" for m in c.get("/app/api/admin/mailboxes").json()["mailboxes"]
+        )
+        ok = c.post("/app/api/admin/mailboxes", headers=H, json=gamma_with_copy("Sent Items"))
+        assert ok.status_code == 200, ok.text
+        # Editing with the password left blank checks with the saved one.
+        edit = gamma_with_copy("Enviados")
+        edit["imap"]["password"] = edit["smtp"]["password"] = ""
+        assert c.put("/app/api/admin/mailboxes/gamma", headers=H, json=edit).status_code == 422
+        assert seen[-1] == "pw-g"
+        # No copy at all is a choice, not a mistake.
+        assert (
+            c.put("/app/api/admin/mailboxes/gamma", headers=H, json=gamma_with_copy("")).status_code
+            == 200
+        )
+
+
+def test_an_unreachable_server_does_not_block_saving(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def down(conf, timeout=15):
+        raise ConnectionRefusedError(111, "Connection refused")
+
+    monkeypatch.setattr("mailgrant.web.admin.imap_check", down)
+    with client_for(write_config(tmp_path), monkeypatch) as c:
+        sign_in(c, monkeypatch)
+        r = c.post("/app/api/admin/mailboxes", headers=H, json=gamma_with_copy("Sent"))
+        assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize(
+    ("folders", "expected"),
+    [
+        ([("INBOX", set()), ("Sent", set()), ("Enviadas", {"\\sent"})], "Enviadas"),
+        ([("INBOX", set()), ("Sent Items", set())], "Sent Items"),
+        ([("INBOX", set()), ("Outbox", set())], None),
+    ],
+)
+def test_the_sent_folder_is_found_by_flag_then_by_name(folders, expected) -> None:
+    from mailgrant.imap_client import _pick_special
+
+    assert _pick_special(folders, "sent") == expected

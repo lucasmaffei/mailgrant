@@ -69,6 +69,7 @@ function mailboxForm(name) {
     sameLogin: !m || !m.smtp || !m.imap || m.smtp.username === m.imap.username,
     smtpUser: m?.smtp?.username || "", smtpPassword: "",
     saveCopy: m ? m.smtp?.save_copy_to || "" : "Sent",
+    copyNote: null,
     test: null,
   };
 }
@@ -142,7 +143,24 @@ function testMailbox() {
   return runForm(async () => {
     const body = mailboxPayload(f);
     f.test = await api("/admin/mailboxes/test", { method: "POST", body: { ...body, name: f.existing?.name } });
+    checkCopyFolder(f);
   });
+}
+
+// "Sent" is only a guess: many servers call it "Sent Items" or "INBOX.Sent", and
+// a copy to a folder that doesn't exist fails on every send. Saving refuses it
+// too; here the test fixes it before then.
+function checkCopyFolder(f) {
+  f.copyNote = null;
+  const imap = f.test?.imap;
+  const copy = f.saveCopy.trim();
+  if (!imap?.ok || !f.imapOn || !f.smtpOn || !copy || imap.folders.includes(copy)) return;
+  if (imap.sent_folder) {
+    f.saveCopy = imap.sent_folder;
+    f.copyNote = { ok: true, text: t("There's no folder “{old}” here: changed to “{folder}”.", { old: copy, folder: imap.sent_folder }) };
+  } else {
+    f.copyNote = { ok: false, text: t("This mailbox has no folder “{folder}”, so sent mail can't be copied there.", { folder: copy }) };
+  }
 }
 
 function deleteMailbox() {
@@ -298,7 +316,8 @@ function mailboxPane() {
         f.smtpOn && !f.sameLogin && formField("smtp-user", t("Username"), f.smtpUser, set("smtpUser")),
         f.smtpOn && !f.sameLogin && formField("smtp-password", t("Password"), f.smtpPassword, set("smtpPassword"),
           { type: "password", autocomplete: "new-password", placeholder: f.isNew ? "" : t("Kept (leave empty)") }),
-        f.smtpOn && f.imapOn && formField("smtp-copy", t("Copy in"), f.saveCopy, set("saveCopy"), { placeholder: "Sent" }))),
+        f.smtpOn && f.imapOn && formField("smtp-copy", t("Copy in"), f.saveCopy, set("saveCopy"), { placeholder: "Sent" })),
+      f.smtpOn && f.imapOn && f.copyNote && h("p", { class: `note tight test ${f.copyNote.ok ? "ok" : "bad"}` }, f.copyNote.text)),
     h("section", { class: "section" },
       h("div", { class: "btn-row padded-x" },
         h("button", { class: "btn ghost small", disabled: state.busy, onClick: testMailbox }, state.busy && !th ? t("Testing…") : t("Test connection")),
