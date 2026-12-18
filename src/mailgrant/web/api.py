@@ -942,7 +942,9 @@ def build_router(
                 else:
                     r = move_to(imap_of(mb), uids, action, folder=folder)
                     moved[mb.name] = fields["moved_to"] = r["moved_to"]
-            except ImapError as e:
+            # OSError: a server that refuses or drops the connection. Like the
+            # inbox and Sent views, the other mailboxes still get their change.
+            except (ImapError, OSError) as e:
                 audit.record(who.name, audit_action, "error", mailbox=mb.name, uids=uids)
                 errors.append({"mailbox": mb.name, "error": str(e)})
                 continue
