@@ -653,6 +653,27 @@ def test_batch_actions_follow_scopes(
     )
 
 
+def test_batch_reports_a_mailbox_it_cannot_reach(
+    web_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A refused connection used to escape as a 500 and hide the mailboxes
+    # whose change went through.
+    sign_in(web_client, monkeypatch)
+
+    def flags(cfg, uids, flag, on, folder=None):
+        if cfg.username.startswith("beta"):
+            raise ConnectionRefusedError(111, "Connection refused")
+
+    monkeypatch.setattr("mailgrant.web.api.set_flags", flags)
+    both = [{"mailbox": "alpha", "uid": "7"}, {"mailbox": "beta", "uid": "3"}]
+    r = web_client.post("/app/api/batch", headers=H, json={"action": "seen", "items": both})
+    assert r.status_code == 200
+    assert r.json()["errors"] == [{"mailbox": "beta", "error": "[Errno 111] Connection refused"}]
+    only = [{"mailbox": "beta", "uid": "3"}]
+    r = web_client.post("/app/api/batch", headers=H, json={"action": "seen", "items": only})
+    assert r.status_code == 502 and "beta" in r.json()["detail"]
+
+
 def test_drafts_replace_the_old_version_and_go_when_sent(
     web_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
