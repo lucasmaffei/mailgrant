@@ -78,6 +78,21 @@ def build_admin_router(
 
     # ── mailboxes ─────────────────────────────────────────────────────────
 
+    def copy_folder_exists(mb: MailboxConfig) -> None:
+        """Refuse a "Copy in" folder the mailbox doesn't have: every copy of sent
+        mail would fail and the Sent view would only show an error. A server that
+        can't be reached doesn't block the save; the connection test shows why."""
+        folder = mb.smtp.save_copy_to if mb.smtp else None
+        if mb.imap is None or not folder:
+            return
+        try:
+            folders, sent = imap_check(mb.imap, timeout=10)
+        except (ImapError, OSError):
+            return
+        if folder not in folders:
+            hint = f" Its sent mail is in {sent!r}." if sent else ""
+            raise ManageError(f"Copy in: {mb.imap.username} has no folder {folder!r}.{hint}")
+
     @router.get("/mailboxes")
     def mailboxes(who: Principal = Depends(person)) -> dict[str, Any]:
         servers = Counter(
@@ -100,7 +115,7 @@ def build_admin_router(
     ) -> dict[str, Any]:
         confirmed(request)
         try:
-            mb = managed.save_mailbox(body, None)
+            mb = managed.save_mailbox(body, None, check=copy_folder_exists)
         except ManageError as e:
             raise fail(e) from e
         audit.record(who.name, "manage_mailbox_added", mailbox=mb.name)
@@ -112,7 +127,7 @@ def build_admin_router(
     ) -> dict[str, Any]:
         confirmed(request)
         try:
-            mb = managed.save_mailbox(body, name)
+            mb = managed.save_mailbox(body, name, check=copy_folder_exists)
         except ManageError as e:
             raise fail(e) from e
         audit.record(who.name, "manage_mailbox_changed", mailbox=mb.name)
@@ -146,7 +161,11 @@ def build_admin_router(
             try:
                 conf = model.model_validate({"from_address": part.get("username", "x"), **part})
                 result = check(conf)
-                out[proto] = {"ok": True, "folders": result if proto == "imap" else None}
+                if proto == "imap":
+                    folders, sent = result
+                    out[proto] = {"ok": True, "folders": folders, "sent_folder": sent}
+                else:
+                    out[proto] = {"ok": True, "folders": None}
             except (ImapError, SmtpError, OSError, ValueError) as e:
                 out[proto] = {"ok": False, "error": str(e) or type(e).__name__}
         return out

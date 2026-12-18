@@ -240,6 +240,8 @@
  "Same username and password as IMAP": "使用与 IMAP 相同的用户名和密码",
  "Username": "用户名",
  "Copy in": "副本保存到",
+ "There's no folder “{old}” here: changed to “{folder}”.": "这里没有“{old}”文件夹：已改为“{folder}”。",
+ "This mailbox has no folder “{folder}”, so sent mail can't be copied there.": "此邮箱没有“{folder}”文件夹，因此无法将已发送邮件复制到那里。",
  "Testing…": "正在测试…",
  "Test connection": "测试连接",
  "Who uses it": "使用者",
